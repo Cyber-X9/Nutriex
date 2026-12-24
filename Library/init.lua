@@ -228,6 +228,7 @@ local LOAD_ORDER = {
 	{ path = "UI/Elements.lua", optional = false },
 	{ path = "UI/Tab.lua", optional = false },
 	{ path = "UI/Components/Basic.lua", optional = false },
+{ path = "UI/Components/Notify.lua", optional = false },
 	{ path = "UI/Window.lua", optional = false },
 	{ path = "Modules/SettingsTab.lua", optional = true },
 }
