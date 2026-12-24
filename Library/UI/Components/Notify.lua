@@ -6,81 +6,93 @@ local TweenService = Services.TweenService or game:GetService("TweenService")
 local Players = Services.Players or game:GetService("Players")
 
 local Config = ctx.Config or {}
-local Themes = ctx.Themes or {}
 local Elements = ctx.Elements or {}
 
 local Create = Elements.Create
 local Make = Elements.Make
 local CreateTween = Elements.CreateTween
 local GetStr = Elements.GetStr
-local InsertTheme = Themes.InsertTheme or function(inst) return inst end
+
+local FIXED_THEME = {
+	Surface = Color3.fromRGB(20, 22, 30),
+	SurfaceAlt = Color3.fromRGB(28, 31, 42),
+	Stroke = Color3.fromRGB(54, 60, 82),
+	Text = Color3.fromRGB(244, 246, 252),
+	SubText = Color3.fromRGB(178, 186, 208),
+	BackgroundTransparency = 0.08,
+	StrokeTransparency = 0.35,
+	CornerRadius = 14,
+	Types = {
+		info = Color3.fromRGB(88, 101, 242),
+		success = Color3.fromRGB(52, 199, 118),
+		warning = Color3.fromRGB(245, 176, 48),
+		error = Color3.fromRGB(235, 78, 86),
+	},
+	Icons = {
+		info = "rbxassetid://10723415903",
+		success = "rbxassetid://10709790644",
+		warning = "rbxassetid://10709752996",
+		error = "rbxassetid://10747384394",
+	}
+}
+
+local function fallbackCreate(className, parent, props, children)
+	local inst = Instance.new(className)
+	if props then
+		for k, v in pairs(props) do
+			if k ~= "Parent" then
+				pcall(function() inst[k] = v end)
+			end
+		end
+	end
+	if children then
+		for _, child in ipairs(children) do
+			if typeof(child) == "Instance" then
+				child.Parent = inst
+			end
+		end
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+local function newInst(className, parent, props, children)
+	if type(Create) == "function" then
+		local ok, inst = pcall(Create, className, parent, props, children)
+		if ok and typeof(inst) == "Instance" then
+			return inst
+		end
+	end
+	return fallbackCreate(className, parent, props, children)
+end
+
+local function addCorner(inst, radius)
+	if type(Make) == "function" then
+		local ok, res = pcall(Make, "Corner", inst, UDim.new(0, radius))
+		if ok and typeof(res) == "Instance" then
+			return res
+		end
+	end
+	return fallbackCreate("UICorner", inst, { CornerRadius = UDim.new(0, radius) })
+end
+
+local function addStroke(inst, props)
+	if type(Make) == "function" then
+		local ok, res = pcall(Make, "Stroke", inst, props)
+		if ok and typeof(res) == "Instance" then
+			return res
+		end
+	end
+	return fallbackCreate("UIStroke", inst, props)
+end
 
 local function hyperStr(val)
 	if type(GetStr) == "function" then
 		return GetStr(val)
 	end
 	return tostring(val or "")
-end
-
-local function getCurrentTheme()
-	if type(Themes.GetCurrentTheme) == "function" then
-		return Themes.GetCurrentTheme()
-	end
-	local lib = ctx.Library
-	return (lib and lib.Themes and lib.Themes.Darker) or {}
-end
-
-local function getThemeValue(key, fallback)
-	local theme = getCurrentTheme()
-	local val = theme and theme[key]
-	if val ~= nil then return val end
-	return fallback
-end
-
-local function getThemeColor3(key, fallback)
-	if type(Themes.GetThemeColor3) == "function" then
-		return Themes.GetThemeColor3(key, fallback)
-	end
-	local val = getThemeValue(key, fallback)
-	if typeof(val) == "Color3" then return val end
-	if typeof(val) == "ColorSequence" and #val.Keypoints > 0 then return val.Keypoints[1].Value end
-	return fallback
-end
-
-local function getThemeSequence(key, fallback)
-	if type(Themes.GetThemeSequence) == "function" then
-		return Themes.GetThemeSequence(key, fallback)
-	end
-	local val = getThemeValue(key, fallback)
-	if typeof(val) == "ColorSequence" then return val end
-	if typeof(val) == "Color3" then return ColorSequence.new(val) end
-	return ColorSequence.new(fallback or Color3.fromRGB(28, 30, 40))
-end
-
-local function resolveSurfaceColor()
-	local hub2 = getThemeColor3("Color Hub 2", nil)
-	if typeof(hub2) == "Color3" then
-		local lum = (hub2.R * 0.299) + (hub2.G * 0.587) + (hub2.B * 0.114)
-		if lum < 0.03 then
-			return Color3.fromRGB(24, 26, 36)
-		end
-		return hub2
-	end
-	return Color3.fromRGB(24, 26, 36)
-end
-
-local function resolveGradientSequence()
-	local base = resolveSurfaceColor()
-	local seq = getThemeSequence("Color Hub 1", base)
-	local kps = seq.Keypoints
-	if #kps >= 2 then
-		local lum0 = (kps[1].Value.R * 0.299) + (kps[1].Value.G * 0.587) + (kps[1].Value.B * 0.114)
-		local lum1 = (kps[#kps].Value.R * 0.299) + (kps[#kps].Value.G * 0.587) + (kps[#kps].Value.B * 0.114)
-		if lum0 < 0.03 and lum1 < 0.03 then
-			return ColorSequence.new(base, base:Lerp(Color3.new(1, 1, 1), 0.12))
-		end
-	end
-	return seq
 end
 
 local function resolveUiRoot()
@@ -100,21 +112,6 @@ local activeToasts = {}
 local holderFrame = nil
 local boundGui = nil
 local notifyOrder = 0
-local boundRefreshers = {}
-
-local TYPE_COLORS = {
-	info = function() return getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242)) end,
-	success = function() return Color3.fromRGB(52, 199, 118) end,
-	warning = function() return Color3.fromRGB(245, 176, 48) end,
-	error = function() return Color3.fromRGB(235, 78, 86) end
-}
-
-local TYPE_ICONS = {
-	info = "rbxassetid://10723415903",
-	success = "rbxassetid://10709790644",
-	warning = "rbxassetid://10709752996",
-	error = "rbxassetid://10747384394"
-}
 
 local function playTween(inst, props, time, style, dir)
 	if not inst or not inst.Parent then return nil end
@@ -136,27 +133,6 @@ local function playTween(inst, props, time, style, dir)
 	return tw
 end
 
-local function registerRefresher(fn)
-	table.insert(boundRefreshers, fn)
-	return fn
-end
-
-local function unregisterRefresher(fn)
-	local idx = table.find(boundRefreshers, fn)
-	if idx then
-		table.remove(boundRefreshers, idx)
-	end
-end
-
-local function runRefreshers()
-	for i = #boundRefreshers, 1, -1 do
-		local ok = pcall(boundRefreshers[i])
-		if not ok then
-			table.remove(boundRefreshers, i)
-		end
-	end
-end
-
 local function resolveNotifyParent(winState)
 	local winGui = winState and winState.ScreenGui
 	local root = resolveUiRoot()
@@ -167,7 +143,7 @@ local function resolveNotifyParent(winState)
 	if existing and existing:IsA("ScreenGui") then
 		return existing
 	end
-	return Create("ScreenGui", root, {
+	return newInst("ScreenGui", root, {
 		Name = "NutriexNotifyGui",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
@@ -185,22 +161,19 @@ local function ensureHolder(winState)
 	end
 
 	boundGui = parentGui
-	holderFrame = Create("Frame", parentGui, {
+	holderFrame = newInst("Frame", parentGui, {
 		Name = "NutriexNotifyHolder",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -29, 1, -56),
-		Size = UDim2.new(0, 300, 1, -112),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -18, 0, 74),
+		Size = UDim2.new(0, 300, 1, -104),
 		BackgroundTransparency = 1,
 		ZIndex = 95
 	}, {
-		Create("UIListLayout", {
+		newInst("UIListLayout", nil, {
 			HorizontalAlignment = Enum.HorizontalAlignment.Right,
-			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, 8)
-		}),
-		Create("UIPadding", {
-			PaddingBottom = UDim.new(0, 29)
 		})
 	})
 
@@ -212,11 +185,6 @@ local function dismissToast(toast, instant)
 	toast.Closing = true
 	toast.Alive = false
 	toast.TimerToken = (toast.TimerToken or 0) + 1
-
-	if toast.Refresher then
-		unregisterRefresher(toast.Refresher)
-		toast.Refresher = nil
-	end
 
 	local idx = table.find(activeToasts, toast)
 	if idx then
@@ -236,15 +204,15 @@ local function dismissToast(toast, instant)
 			return
 		end
 
-		playTween(container, { Size = UDim2.new(1, 0, 0, -8) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		playTween(container, { Size = UDim2.new(1, 0, 0, 0) }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		if main then
-			playTween(main, { Position = UDim2.new(2, 0, 1, 0) }, 0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			playTween(main, { Position = UDim2.new(1.35, 0, 0, 0), BackgroundTransparency = 1 }, 0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		end
 		if type(toast.FadeOut) == "function" then
 			toast.FadeOut()
 		end
 
-		task.delay(0.38, function()
+		task.delay(0.36, function()
 			if container and container.Parent then
 				container:Destroy()
 			end
@@ -294,8 +262,8 @@ local function Notify(Configs, winState)
 	local canClose = Configs.CanClose ~= false
 
 	local kind = string.lower(tostring(Configs.Type or Configs.Kind or "info"))
-	local accentResolver = TYPE_COLORS[kind] or TYPE_COLORS.info
-	local iconAsset = Configs.Icon or TYPE_ICONS[kind] or TYPE_ICONS.info
+	local accentColor = FIXED_THEME.Types[kind] or FIXED_THEME.Types.info
+	local iconAsset = Configs.Icon or FIXED_THEME.Icons[kind] or FIXED_THEME.Icons.info
 
 	local actionText = Configs.ActionText or Configs.ButtonText
 	local actionCallback = Configs.Callback or Configs.OnAction
@@ -309,7 +277,7 @@ local function Notify(Configs, winState)
 		Paused = false
 	}
 
-	local container = Create("Frame", holder, {
+	local container = newInst("Frame", holder, {
 		Name = "NotifyContainer",
 		LayoutOrder = toast.Order,
 		BackgroundTransparency = 1,
@@ -319,54 +287,28 @@ local function Notify(Configs, winState)
 	})
 	toast.Container = container
 
-	local surfaceColor = resolveSurfaceColor()
-	local accentColor = accentResolver()
-
-	local main = Create("Frame", container, {
+	local main = newInst("Frame", container, {
 		Name = "NotifyMain",
 		Size = UDim2.new(1, 0, 0, 0),
-		Position = UDim2.new(2, 0, 1, 0),
-		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(1.35, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = surfaceColor,
-		BackgroundTransparency = 0.06,
+		BackgroundColor3 = FIXED_THEME.Surface,
+		BackgroundTransparency = FIXED_THEME.BackgroundTransparency,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 97
 	})
 	toast.Main = main
 
-	Make("Corner", main, UDim.new(0, 16))
-	local gradient = Create("UIGradient", main, {
-		Color = resolveGradientSequence(),
-		Rotation = 135
-	})
-	local stroke = Make("Stroke", main, {
-		Color = getThemeColor3("Color Stroke", Color3.fromRGB(62, 68, 92)),
-		Transparency = 0.35,
-		Thickness = 1.15
+	addCorner(main, FIXED_THEME.CornerRadius)
+	local stroke = addStroke(main, {
+		Color = FIXED_THEME.Stroke,
+		Transparency = FIXED_THEME.StrokeTransparency,
+		Thickness = 1.1
 	})
 
-	-- Máscara de duração no estilo Wind (sem barra branca colada em baixo)
-	local durationMask = Create("Frame", main, {
-		Name = "DurationMask",
-		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(0, 0),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		ZIndex = 98
-	})
-	local durationFill = Create("Frame", durationMask, {
-		Name = "DurationFill",
-		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(0, 0),
-		BackgroundColor3 = accentColor,
-		BackgroundTransparency = 0.88,
-		BorderSizePixel = 0,
-		ZIndex = 98
-	})
-
-	local accentBar = Create("Frame", main, {
+	local accentBar = newInst("Frame", main, {
+		Name = "AccentBar",
 		Size = UDim2.new(0, 4, 1, 0),
 		Position = UDim2.fromScale(0, 0),
 		BackgroundColor3 = accentColor,
@@ -374,28 +316,30 @@ local function Notify(Configs, winState)
 		ZIndex = 99
 	})
 
-	local padding = 14
-	local contentFrame = Create("Frame", main, {
+	local padding = 13
+	local contentFrame = newInst("Frame", main, {
+		Name = "Content",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		ZIndex = 100
-	})
-	Create("UIPadding", contentFrame, {
-		PaddingTop = UDim.new(0, padding),
-		PaddingBottom = UDim.new(0, padding),
-		PaddingLeft = UDim.new(0, padding + 2),
-		PaddingRight = UDim.new(0, padding)
+	}, {
+		newInst("UIPadding", nil, {
+			PaddingTop = UDim.new(0, padding),
+			PaddingBottom = UDim.new(0, padding + 3),
+			PaddingLeft = UDim.new(0, padding + 2),
+			PaddingRight = UDim.new(0, padding)
+		}),
+		newInst("UIListLayout", nil, {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
+			Padding = UDim.new(0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder
+		})
 	})
 
-	local rowLayout = Create("UIListLayout", contentFrame, {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Top,
-		Padding = UDim.new(0, 10),
-		SortOrder = Enum.SortOrder.LayoutOrder
-	})
-
-	local iconBadge = Create("Frame", contentFrame, {
+	local iconBadge = newInst("Frame", contentFrame, {
+		Name = "IconBadge",
 		Size = UDim2.fromOffset(26, 26),
 		BackgroundColor3 = accentColor,
 		BackgroundTransparency = 0.84,
@@ -403,9 +347,10 @@ local function Notify(Configs, winState)
 		LayoutOrder = 1,
 		ZIndex = 101
 	})
-	Make("Corner", iconBadge, UDim.new(0, 8))
+	addCorner(iconBadge, 8)
 
-	local iconLabel = Create("ImageLabel", iconBadge, {
+	local iconLabel = newInst("ImageLabel", iconBadge, {
+		Name = "Icon",
 		Size = UDim2.fromOffset(15, 15),
 		Position = UDim2.fromScale(0.5, 0.5),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -415,27 +360,30 @@ local function Notify(Configs, winState)
 		ZIndex = 102
 	})
 
-	local textStack = Create("Frame", contentFrame, {
+	local textStack = newInst("Frame", contentFrame, {
+		Name = "TextStack",
 		Size = UDim2.new(1, -(26 + 10 + (canClose and 26 or 0)), 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		LayoutOrder = 2,
 		ZIndex = 101
-	})
-	Create("UIListLayout", textStack, {
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder
+	}, {
+		newInst("UIListLayout", nil, {
+			Padding = UDim.new(0, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder
+		})
 	})
 
-	local titleLabel = Create("TextLabel", textStack, {
+	local titleLabel = newInst("TextLabel", textStack, {
+		Name = "Title",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextSize = 14,
+		TextSize = 13.5,
 		Font = Enum.Font.GothamBold,
-		TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)),
+		TextColor3 = FIXED_THEME.Text,
 		Text = titleText,
 		LayoutOrder = 1,
 		ZIndex = 102
@@ -443,7 +391,8 @@ local function Notify(Configs, winState)
 
 	local bodyLabel = nil
 	if bodyText ~= "" then
-		bodyLabel = Create("TextLabel", textStack, {
+		bodyLabel = newInst("TextLabel", textStack, {
+			Name = "Body",
 			Size = UDim2.new(1, 0, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
@@ -451,7 +400,7 @@ local function Notify(Configs, winState)
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextSize = 12,
 			Font = Enum.Font.Gotham,
-			TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(190, 196, 214)),
+			TextColor3 = FIXED_THEME.SubText,
 			Text = bodyText,
 			LayoutOrder = 2,
 			ZIndex = 102
@@ -460,21 +409,22 @@ local function Notify(Configs, winState)
 
 	local actionBtn, actionStroke = nil, nil
 	if actionText and type(actionCallback) == "function" then
-		actionBtn = Create("TextButton", textStack, {
+		actionBtn = newInst("TextButton", textStack, {
+			Name = "Action",
 			Size = UDim2.new(1, 0, 0, 26),
-			BackgroundColor3 = surfaceColor:Lerp(Color3.new(1, 1, 1), 0.08),
+			BackgroundColor3 = FIXED_THEME.SurfaceAlt,
 			BackgroundTransparency = 0.12,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Font = Enum.Font.GothamMedium,
 			TextSize = 11.5,
-			TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)),
+			TextColor3 = FIXED_THEME.Text,
 			Text = hyperStr(actionText),
 			LayoutOrder = 3,
 			ZIndex = 102
 		})
-		Make("Corner", actionBtn, UDim.new(0, 8))
-		actionStroke = Make("Stroke", actionBtn, {
+		addCorner(actionBtn, 8)
+		actionStroke = addStroke(actionBtn, {
 			Color = accentColor,
 			Transparency = 0.5,
 			Thickness = 1
@@ -487,17 +437,18 @@ local function Notify(Configs, winState)
 
 	local closeBtn = nil
 	if canClose then
-		closeBtn = Create("ImageButton", contentFrame, {
+		closeBtn = newInst("ImageButton", contentFrame, {
+			Name = "Close",
 			Size = UDim2.fromOffset(18, 18),
 			BackgroundTransparency = 1,
 			AutoButtonColor = false,
 			Image = "rbxassetid://10747384394",
 			ImageTransparency = 0.35,
-			ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(185, 190, 208)),
+			ImageColor3 = FIXED_THEME.SubText,
 			LayoutOrder = 3,
 			ZIndex = 102
 		})
-		local hitPad = Create("TextButton", closeBtn, {
+		local hitPad = newInst("TextButton", closeBtn, {
 			Size = UDim2.new(1, 8, 1, 8),
 			Position = UDim2.fromScale(0.5, 0.5),
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -509,17 +460,35 @@ local function Notify(Configs, winState)
 			playTween(closeBtn, { ImageTransparency = 0, ImageColor3 = Color3.fromRGB(255, 92, 92) }, 0.12)
 		end)
 		hitPad.MouseLeave:Connect(function()
-			playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(185, 190, 208)) }, 0.12)
+			playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = FIXED_THEME.SubText }, 0.12)
 		end)
 		hitPad.Activated:Connect(function()
 			dismissToast(toast)
 		end)
 	end
 
+	-- Barra fina na base respeitando o arredondamento do card (sem corte no meio)
+	local barTrack = newInst("Frame", main, {
+		Name = "ProgressTrack",
+		Size = UDim2.new(1, 0, 0, 3),
+		Position = UDim2.new(0, 0, 1, -3),
+		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
+		BackgroundTransparency = 0.5,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 104
+	})
+	local barFill = newInst("Frame", barTrack, {
+		Name = "ProgressFill",
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromScale(0, 0),
+		BackgroundColor3 = accentColor,
+		BorderSizePixel = 0,
+		ZIndex = 105
+	})
+
 	toast.FadeOut = function()
-		playTween(main, { BackgroundTransparency = 1 }, 0.22)
 		playTween(stroke, { Transparency = 1 }, 0.18)
-		playTween(durationFill, { BackgroundTransparency = 1 }, 0.18)
 		playTween(accentBar, { BackgroundTransparency = 1 }, 0.18)
 		playTween(iconBadge, { BackgroundTransparency = 1 }, 0.18)
 		playTween(iconLabel, { ImageTransparency = 1 }, 0.18)
@@ -530,42 +499,23 @@ local function Notify(Configs, winState)
 			playTween(actionBtn, { BackgroundTransparency = 1, TextTransparency = 1 }, 0.18)
 		end
 		if actionStroke then playTween(actionStroke, { Transparency = 1 }, 0.18) end
+		playTween(barTrack, { BackgroundTransparency = 1 }, 0.18)
+		playTween(barFill, { BackgroundTransparency = 1 }, 0.18)
 	end
 
 	local function applyAccent(newKind)
 		if newKind then
 			kind = string.lower(tostring(newKind))
-			accentResolver = TYPE_COLORS[kind] or TYPE_COLORS.info
-			iconAsset = TYPE_ICONS[kind] or TYPE_ICONS.info
+			accentColor = FIXED_THEME.Types[kind] or FIXED_THEME.Types.info
+			iconAsset = FIXED_THEME.Icons[kind] or FIXED_THEME.Icons.info
 		end
-		local c = accentResolver()
-		local surf = resolveSurfaceColor()
-		main.BackgroundColor3 = surf
-		gradient.Color = resolveGradientSequence()
-		durationFill.BackgroundColor3 = c
-		accentBar.BackgroundColor3 = c
-		iconBadge.BackgroundColor3 = c
+		accentBar.BackgroundColor3 = accentColor
+		iconBadge.BackgroundColor3 = accentColor
 		iconLabel.Image = iconAsset
-		iconLabel.ImageColor3 = c
-		titleLabel.TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250))
-		if bodyLabel then
-			bodyLabel.TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(190, 196, 214))
-		end
-		if closeBtn then
-			closeBtn.ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(185, 190, 208))
-		end
-		if actionBtn then
-			actionBtn.BackgroundColor3 = surf:Lerp(Color3.new(1, 1, 1), 0.08)
-			actionBtn.TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250))
-		end
-		if actionStroke then actionStroke.Color = c end
-		stroke.Color = getThemeColor3("Color Stroke", Color3.fromRGB(62, 68, 92))
+		iconLabel.ImageColor3 = accentColor
+		barFill.BackgroundColor3 = accentColor
+		if actionStroke then actionStroke.Color = accentColor end
 	end
-
-	toast.Refresher = registerRefresher(function()
-		if not toast.Alive or not main or not main.Parent then return end
-		applyAccent()
-	end)
 
 	local function startCountdown()
 		if duration <= 0 or not toast.Alive then return end
@@ -574,8 +524,8 @@ local function Notify(Configs, winState)
 		end
 		toast.LastTick = os.clock()
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		durationMask.Size = UDim2.fromScale(ratio, 1)
-		toast.BarTween = playTween(durationMask, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut)
+		barFill.Size = UDim2.fromScale(ratio, 1)
+		toast.BarTween = playTween(barFill, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
 
 		local token = (toast.TimerToken or 0) + 1
 		toast.TimerToken = token
@@ -597,7 +547,7 @@ local function Notify(Configs, winState)
 			toast.BarTween = nil
 		end
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		durationMask.Size = UDim2.fromScale(ratio, 1)
+		barFill.Size = UDim2.fromScale(ratio, 1)
 	end
 
 	local function resumeCountdown()
@@ -619,14 +569,14 @@ local function Notify(Configs, winState)
 	task.spawn(function()
 		task.wait()
 		if not toast.Alive or not container.Parent then return end
-		local targetH = math.max(main.AbsoluteSize.Y, 54)
-		playTween(container, { Size = UDim2.new(1, 0, 0, targetH) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		playTween(main, { Position = UDim2.new(0, 0, 1, 0) }, 0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		local targetH = math.max(main.AbsoluteSize.Y, 56)
+		playTween(container, { Size = UDim2.new(1, 0, 0, targetH) }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		playTween(main, { Position = UDim2.fromScale(0, 0) }, 0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 		if duration > 0 then
 			startCountdown()
 		else
-			durationMask.Visible = false
+			barTrack.Visible = false
 		end
 	end)
 
@@ -645,10 +595,6 @@ end
 local function attach(targetLibrary, targetWindow)
 	local winState = (type(targetWindow) == "table" and targetWindow._State) or nil
 
-	if winState and type(winState.RegisterThemeRefresher) == "function" then
-		winState.RegisterThemeRefresher(runRefreshers)
-	end
-
 	if type(targetLibrary) == "table" then
 		targetLibrary.Notify = function(_, cfg)
 			return Notify(cfg, winState)
@@ -666,7 +612,7 @@ end
 local NotifyModule = {
 	Notify = function(cfg) return Notify(cfg, nil) end,
 	Attach = attach,
-	RefreshTheme = runRefreshers,
+	RefreshTheme = function() end,
 	GetActiveCount = countAliveToasts
 }
 
