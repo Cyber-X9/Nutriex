@@ -14,6 +14,7 @@ local ctx = {
 	Signals = nil,
 	Themes = nil,
 	Elements = nil,
+	Components = nil,
 	Modules = {},
 	Errors = {},
 }
@@ -69,6 +70,7 @@ local LOAD_ORDER = {
 	"Core/Themes.lua",
 	"UI/Elements.lua",
 	"UI/Tab.lua",
+	"UI/Components/Basic.lua",
 	"UI/Window.lua",
 	"Modules/SettingsTab.lua",
 }
