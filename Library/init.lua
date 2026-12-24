@@ -1,10 +1,43 @@
-local REPO_BASE = "https://raw.githubusercontent.com/Cyber-X9/Nutriex/main/Library"
+local DEFAULT_REPO_BASE = "https://raw.githubusercontent.com/Cyber-X9/Nutriex/refs/heads/main/Library"
 local CACHE_KEY = "__NUTRIEX_LIBRARY_CACHE__"
+local RAW_CACHE_KEY = "__NUTRIEX_RAW_CACHE__"
+local FORCE_RELOAD_KEY = "__NUTRIEX_FORCE_RELOAD__"
+
 local env = (typeof(getgenv) == "function" and getgenv()) or _G
 
-if env[CACHE_KEY] and env[CACHE_KEY].Loaded then
+local function trimPath(path)
+	local s = tostring(path or "")
+	s = s:gsub("^%s+", ""):gsub("%s+$", "")
+	s = s:gsub("\\", "/")
+	s = s:gsub("/+", "/")
+	s = s:gsub("^/", ""):gsub("/$", "")
+	return s
+end
+
+local function trimBaseUrl(url)
+	local s = tostring(url or DEFAULT_REPO_BASE)
+	s = s:gsub("%s+$", ""):gsub("/+$", "")
+	return s
+end
+
+local function resolveBaseUrl()
+	if type(env.__NUTRIEX_REPO_BASE__) == "string" and #env.__NUTRIEX_REPO_BASE__ > 0 then
+		return trimBaseUrl(env.__NUTRIEX_REPO_BASE__)
+	end
+	return trimBaseUrl(DEFAULT_REPO_BASE)
+end
+
+local forceReload = (env[FORCE_RELOAD_KEY] == true)
+if forceReload then
+	env[FORCE_RELOAD_KEY] = nil
+	env[CACHE_KEY] = nil
+end
+
+if not forceReload and env[CACHE_KEY] and env[CACHE_KEY].Loaded and type(env[CACHE_KEY].Library) == "table" then
 	return env[CACHE_KEY].Library
 end
+
+local REPO_BASE = resolveBaseUrl()
 
 local ctx = {
 	BaseUrl = REPO_BASE,
@@ -17,85 +50,240 @@ local ctx = {
 	Components = nil,
 	Modules = {},
 	Errors = {},
+	Timings = {},
+	RawCacheTtl = tonumber(env.__NUTRIEX_RAW_TTL__) or 120,
 }
 
+env[RAW_CACHE_KEY] = env[RAW_CACHE_KEY] or {}
+
 local function spyError(stage, path, errMsg)
-	local formatted = string.format("[Nutriex Spy Error | %s | %s] %s", tostring(stage), tostring(path), tostring(errMsg))
+	local formatted = string.format(
+		"[Nutriex Spy Error | %s | %s] %s",
+		tostring(stage),
+		tostring(path),
+		tostring(errMsg)
+	)
 	table.insert(ctx.Errors, formatted)
 	warn(formatted)
 	return formatted
 end
 
-local function httpFetch(url)
+local function requestRaw(url)
+	local headers = {
+		["Cache-Control"] = "no-cache",
+		["User-Agent"] = "Nutriex-SmartInit/1.0",
+	}
+
 	if type(game.HttpGet) == "function" then
-		return game:HttpGet(url)
-	end
-
-	if type(syn) == "table" and type(syn.request) == "function" then
-		local res = syn.request({ Url = url, Method = "GET" })
-		if type(res) == "table" and type(res.Body) == "string" then
-			return res.Body
+		local ok, res = pcall(game.HttpGet, game, url)
+		if ok and type(res) == "string" and #res > 0 then
+			return res
 		end
-		error("syn.request returned an invalid response body.")
 	end
 
-	error("HttpGet is unavailable in this executor.")
+	local reqFn = (type(syn) == "table" and syn.request)
+		or (type(http) == "table" and http.request)
+		or http_request
+		or request
+
+	if type(reqFn) == "function" then
+		local ok, res = pcall(reqFn, {
+			Url = url,
+			Method = "GET",
+			Headers = headers,
+		})
+		if ok and type(res) == "table" then
+			local body = res.Body or res.body
+			local status = res.StatusCode or res.Status or 200
+			if type(body) == "string" and #body > 0 and (tonumber(status) or 200) < 400 then
+				return body
+			end
+			error(string.format("HTTP %s on %s", tostring(status), url))
+		end
+	end
+
+	error("No working HTTP fetcher available in this executor.")
 end
 
-local function fetchModule(relativePath)
-	local url = string.format("%s/%s", REPO_BASE, relativePath)
+local function httpFetchWithRetry(url, retries, baseDelay)
+	retries = retries or 2
+	baseDelay = baseDelay or 0.25
+	local lastErr = nil
 
-	local okFetch, raw = pcall(httpFetch, url)
-	if not okFetch or type(raw) ~= "string" or #raw == 0 then
-		error(spyError("Fetch", relativePath, raw or "Empty response body."))
+	for attempt = 0, retries do
+		local ok, data = pcall(requestRaw, url)
+		if ok and type(data) == "string" and #data > 0 then
+			return data
+		end
+		lastErr = data
+		if attempt < retries then
+			task.wait(baseDelay * (attempt + 1))
+		end
 	end
 
-	local chunk, loadErr = loadstring(raw, "@Nutriex/" .. relativePath)
+	error(tostring(lastErr or "Empty response body."))
+end
+
+local function buildCandidateUrls(relativePath)
+	local clean = trimPath(relativePath)
+	local primary = string.format("%s/%s", REPO_BASE, clean)
+	local urls = { primary }
+
+	-- Fallback entre /refs/heads/main/ e /main/ caso o repo/branch mude de formato
+	if primary:find("/refs/heads/", 1, true) then
+		local alt = primary:gsub("/refs/heads/", "/", 1)
+		table.insert(urls, alt)
+	elseif primary:find("raw.githubusercontent.com/([^/]+/[^/]+)/main/", 1) then
+		local alt = primary:gsub(
+			"(raw.githubusercontent.com/[^/]+/[^/]+)/main/",
+			"%1/refs/heads/main/",
+			1
+		)
+		table.insert(urls, alt)
+	end
+
+	return urls
+end
+
+local function getCachedRaw(key)
+	if forceReload then return nil end
+	local entry = env[RAW_CACHE_KEY][key]
+	if type(entry) ~= "table" then return nil end
+	if (os.clock() - (entry.Time or 0)) > ctx.RawCacheTtl then
+		env[RAW_CACHE_KEY][key] = nil
+		return nil
+	end
+	return entry.Code
+end
+
+local function setCachedRaw(key, code)
+	env[RAW_CACHE_KEY][key] = {
+		Code = code,
+		Time = os.clock(),
+	}
+end
+
+local function fetchModule(entry)
+	local relativePath = type(entry) == "table" and entry.path or entry
+	local optional = type(entry) == "table" and entry.optional == true
+	local cleanPath = trimPath(relativePath)
+	local cacheKey = REPO_BASE .. "::" .. cleanPath
+
+	local t0 = os.clock()
+	local raw = getCachedRaw(cacheKey)
+
+	if not raw then
+		local urls = buildCandidateUrls(cleanPath)
+		local fetchErr = nil
+
+		for _, url in ipairs(urls) do
+			local okFetch, res = pcall(httpFetchWithRetry, url, 2, 0.25)
+			if okFetch and type(res) == "string" and #res > 0 then
+				raw = res
+				setCachedRaw(cacheKey, raw)
+				break
+			end
+			fetchErr = res
+		end
+
+		if not raw then
+			local msg = spyError("Fetch", cleanPath, fetchErr or "Empty response body.")
+			if optional then
+				ctx.Timings[cleanPath] = os.clock() - t0
+				return nil
+			end
+			error(msg)
+		end
+	end
+
+	local chunk, loadErr = loadstring(raw, "@Nutriex/" .. cleanPath)
 	if type(chunk) ~= "function" then
-		error(spyError("Syntax", relativePath, "Syntax error: " .. tostring(loadErr)))
+		local msg = spyError("Syntax", cleanPath, "Syntax error: " .. tostring(loadErr))
+		if optional then
+			ctx.Timings[cleanPath] = os.clock() - t0
+			return nil
+		end
+		error(msg)
 	end
 
 	local okRun, result = pcall(chunk, ctx)
+	ctx.Timings[cleanPath] = os.clock() - t0
+
 	if not okRun then
-		error(spyError("Runtime", relativePath, result))
+		local msg = spyError("Runtime", cleanPath, result)
+		if optional then
+			return nil
+		end
+		error(msg)
 	end
 
 	return result
 end
 
 local LOAD_ORDER = {
-	"Core/Services.lua",
-	"Core/Config.lua",
-	"Core/Signals.lua",
-	"Core/Themes.lua",
-	"UI/Elements.lua",
-	"UI/Tab.lua",
-	"UI/Components/Basic.lua",
-	"UI/Window.lua",
-	"Modules/SettingsTab.lua",
+	{ path = "Core/Services.lua", optional = false },
+	{ path = "Core/Config.lua", optional = false },
+	{ path = "Core/Signals.lua", optional = false },
+	{ path = "Core/Themes.lua", optional = false },
+	{ path = "UI/Elements.lua", optional = false },
+	{ path = "UI/Tab.lua", optional = false },
+	{ path = "UI/Components/Basic.lua", optional = false },
+	{ path = "UI/Window.lua", optional = false },
+	{ path = "Modules/SettingsTab.lua", optional = true },
 }
 
-local okBoot, bootErr = pcall(function()
-	for _, path in ipairs(LOAD_ORDER) do
-		local mod = fetchModule(path)
-		ctx.Modules[path] = mod
+local function boot()
+	ctx.Errors = {}
+	ctx.Modules = {}
+	ctx.Timings = {}
+	local bootStart = os.clock()
+
+	local okBoot, bootErr = pcall(function()
+		for _, entry in ipairs(LOAD_ORDER) do
+			local cleanPath = trimPath(type(entry) == "table" and entry.path or entry)
+			local mod = fetchModule(entry)
+			ctx.Modules[cleanPath] = mod
+		end
+
+		if type(ctx.Library) ~= "table" then
+			error(spyError("Init", "ctx.Library", "Library table was not initialized by modules."))
+		end
+	end)
+
+	ctx.Timings._total = os.clock() - bootStart
+
+	if not okBoot then
+		warn("Nutriex Hub | Critical Error loading UI Library: " .. tostring(bootErr))
+		return nil
 	end
 
-	if type(ctx.Library) ~= "table" then
-		error(spyError("Init", "ctx.Library", "Library table was not initialized by modules."))
-	end
-end)
+	ctx.Library._SmartInit = {
+		Context = ctx,
+		Reload = function(clearRaw)
+			if clearRaw then
+				env[RAW_CACHE_KEY] = {}
+			end
+			env[CACHE_KEY] = nil
+			env[FORCE_RELOAD_KEY] = true
+			return loadstring(httpFetchWithRetry(REPO_BASE .. "/init.lua", 2, 0.25), "@Nutriex/init.lua")()
+		end,
+		Report = function()
+			return {
+				BaseUrl = REPO_BASE,
+				Errors = ctx.Errors,
+				Timings = ctx.Timings,
+			}
+		end,
+	}
 
-if not okBoot then
-	warn("Nutriex Hub | Critical Error loading UI Library: " .. tostring(bootErr))
-	return nil
+	env[CACHE_KEY] = {
+		Loaded = true,
+		Library = ctx.Library,
+		Context = ctx,
+	}
+
+	warn(string.format("Nutriex Hub | UI Library loaded in %.2fs.", ctx.Timings._total))
+	return ctx.Library
 end
 
-env[CACHE_KEY] = {
-	Loaded = true,
-	Library = ctx.Library,
-	Context = ctx,
-}
-
-warn("Nutriex Hub | UI Library loaded successfully.")
-return ctx.Library
+return boot()
