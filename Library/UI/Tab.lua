@@ -50,6 +50,7 @@ local function attachTabApi(Window)
 	local ContainerList = state.ContainerList or {}
 	local TabEntries = state.TabEntries or {}
 	local registerThemeRefresher = state.RegisterThemeRefresher or function() end
+	local registerStyleListener = state.RegisterStyleListener or function() end
 	local getContrastColor = state.GetContrastColor or function(_, fallback) return fallback end
 
 	local FirstTab = false
@@ -88,7 +89,7 @@ local function attachTabApi(Window)
 		end
 
 		local textBounds = TextService:GetTextSize(TName, 10, Enum.Font.Ubuntu, Vector2.new(240, 28))
-		local tabWidth = math.clamp((TIcon and 38 or 24) + textBounds.X + 16, 72, 138)
+		local tabWidth = math.clamp((TIcon and 38 or 24) + textBounds.X + 16, 76, 152)
 
 		local isFirst = not FirstTab
 		local withText = currentStyle == "Dock PC + Text"
@@ -102,7 +103,7 @@ local function attachTabApi(Window)
 			BackgroundTransparency = isFirst and 0.06 or 1,
 			ClipsDescendants = false,
 			AutoButtonColor = false,
-			ZIndex = 2
+			ZIndex = 12
 		})
 		Make("Corner", TabSelect, UDim.new(0, 11))
 
@@ -122,7 +123,7 @@ local function attachTabApi(Window)
 			ImageTransparency = isFirst and 0 or 0.35,
 			ImageColor3 = isFirst and activeFg or initText,
 			Visible = TIcon and true or false,
-			ZIndex = 4
+			ZIndex = 14
 		}), "Text")
 
 		local LabelTitle = InsertTheme(Create("TextLabel", TabSelect, {
@@ -137,7 +138,7 @@ local function attachTabApi(Window)
 			TextTransparency = isFirst and 0 or 0.45,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Visible = withText,
-			ZIndex = 4
+			ZIndex = 14
 		}), "Text")
 
 		local Selected = Create("Frame", TabSelect, {
@@ -149,7 +150,7 @@ local function attachTabApi(Window)
 			PaddingLeft = UDim.new(0, 10),
 			PaddingRight = UDim.new(0, 12),
 			PaddingTop = UDim.new(0, 8),
-			PaddingBottom = UDim.new(0, 42)
+			PaddingBottom = UDim.new(0, 60)
 		})
 
 		local TabLayout = Create("UIListLayout", {
@@ -181,19 +182,7 @@ local function attachTabApi(Window)
 			if not Container or not Container.Parent then return end
 			local layoutY = TabLayout.AbsoluteContentSize.Y
 			local padY = TabPadding.PaddingTop.Offset + TabPadding.PaddingBottom.Offset
-			local maxBottom = 0
-			local baseTop = Container.AbsolutePosition.Y - Container.CanvasPosition.Y
-
-			for _, child in ipairs(Container:GetChildren()) do
-				if child:IsA("GuiObject") and child.Visible then
-					local relBottom = (child.AbsolutePosition.Y - baseTop) + child.AbsoluteSize.Y
-					if relBottom > maxBottom then
-						maxBottom = relBottom
-					end
-				end
-			end
-
-			local totalY = math.max(layoutY + padY, maxBottom + TabPadding.PaddingBottom.Offset)
+			local totalY = layoutY + padY + 8
 			Container.CanvasSize = UDim2.new(0, 0, 0, math.max(totalY, Container.AbsoluteSize.Y))
 		end
 
@@ -266,6 +255,7 @@ local function attachTabApi(Window)
 				CreateTween({ TabSelect, "BackgroundColor3", currentTheme, 0.16 })
 				CreateTween({ TabSelect, "BackgroundTransparency", 0.06, 0.16 })
 				if TIcon then
+					LabelIcon.Visible = true
 					CreateTween({ LabelIcon, "ImageColor3", activeFgColor, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0, 0.14 })
 				end
@@ -280,6 +270,7 @@ local function attachTabApi(Window)
 				CreateTween({ TabSelect, "BackgroundColor3", currentSurface, 0.14 })
 				CreateTween({ TabSelect, "BackgroundTransparency", 0.45, 0.14 })
 				if TIcon then
+					LabelIcon.Visible = true
 					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0.15, 0.14 })
 				end
@@ -293,6 +284,7 @@ local function attachTabApi(Window)
 			else
 				CreateTween({ TabSelect, "BackgroundTransparency", 1, 0.14 })
 				if TIcon then
+					LabelIcon.Visible = true
 					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0.35, 0.14 })
 				end
@@ -309,6 +301,14 @@ local function attachTabApi(Window)
 		registerThemeRefresher(function()
 			if destroyed or not TabSelect or not TabSelect.Parent then return end
 			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
+		end)
+
+		registerStyleListener(function()
+			if destroyed or not TabSelect or not TabSelect.Parent then return end
+			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
+			if Tab.Enabled then
+				refreshCanvasSize()
+			end
 		end)
 
 		TabSelect.MouseEnter:Connect(function()
@@ -385,7 +385,6 @@ local function attachTabApi(Window)
 			DefaultWidth = tabWidth
 		})
 
-		Window:SetTabStyle(currentStyle)
 		applyTabVisual(Tab.Enabled, false)
 		task.defer(refreshCanvasSize)
 
