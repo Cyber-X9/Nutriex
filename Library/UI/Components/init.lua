@@ -64,7 +64,7 @@ local function loadOne(name, fetcher)
 
 	local okFetch, raw = pcall(fetcher, name)
 	if not okFetch or raw == nil then
-		warn("[Nutriex Components] Falha ao buscar " .. tostring(name) .. ".lua: " .. tostring(raw))
+		warn("[Nutriex Components] Failed to fetch " .. tostring(name) .. ".lua: " .. tostring(raw))
 		return nil
 	end
 
@@ -72,12 +72,12 @@ local function loadOne(name, fetcher)
 	if type(raw) == "string" then
 		local chunk = loadstring and loadstring(raw, "@Components/" .. name .. ".lua")
 		if not chunk then
-			warn("[Nutriex Components] Erro de sintaxe em " .. tostring(name) .. ".lua")
+			warn("[Nutriex Components] Syntax error in " .. tostring(name) .. ".lua")
 			return nil
 		end
 		local okRun, compiled = pcall(chunk)
 		if not okRun then
-			warn("[Nutriex Components] Erro ao compilar " .. tostring(name) .. ".lua: " .. tostring(compiled))
+			warn("[Nutriex Components] Compile error in " .. tostring(name) .. ".lua: " .. tostring(compiled))
 			return nil
 		end
 		mod = compiled
@@ -85,7 +85,7 @@ local function loadOne(name, fetcher)
 
 	local okInit, instance = pcall(invokeModule, mod)
 	if not okInit then
-		warn("[Nutriex Components] Erro ao inicializar " .. tostring(name) .. ".lua: " .. tostring(instance))
+		warn("[Nutriex Components] Init error in " .. tostring(name) .. ".lua: " .. tostring(instance))
 		return nil
 	end
 
