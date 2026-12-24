@@ -7,40 +7,64 @@ local Players = Services.Players or game:GetService("Players")
 
 local Config = ctx.Config or {}
 local Elements = ctx.Elements or {}
+local Library = ctx.Library or {}
 
 local Create = Elements.Create
-local Make = Elements.Make
 local CreateTween = Elements.CreateTween
 local GetStr = Elements.GetStr
 
-local FIXED_THEME = {
-	Surface = Color3.fromRGB(22, 24, 34),
-	SurfaceAlt = Color3.fromRGB(32, 36, 50),
-	Stroke = Color3.fromRGB(64, 70, 96),
-	Text = Color3.fromRGB(245, 247, 252),
-	SubText = Color3.fromRGB(182, 190, 212),
-	BackgroundTransparency = 0.08,
-	StrokeTransparency = 0.35,
-	CornerRadius = 14,
-	Types = {
-		info = Color3.fromRGB(122, 145, 255),
-		success = Color3.fromRGB(72, 212, 138),
-		warning = Color3.fromRGB(248, 190, 74),
-		error = Color3.fromRGB(242, 92, 104),
-	},
-	Icons = {
-		info = "rbxassetid://10723415903",
-		success = "rbxassetid://10709790644",
-		warning = "rbxassetid://10709752996",
-		error = "rbxassetid://10747384394",
-	}
+local NotificationModule = {
+	Size = UDim2.new(0, 300, 1, -100 - 56),
+	SizeLower = UDim2.new(0, 300, 1, -56),
+	UICorner = 18,
+	UIPadding = 14,
+	Holder = nil,
+	NotificationIndex = 0,
+	Notifications = {},
 }
 
-local function fallbackCreate(className, parent, props, children)
+local FIXED_COLORS = {
+	Notification = Color3.fromRGB(22, 24, 32),
+	Notification2 = Color3.fromRGB(28, 30, 40),
+	Notification2Transparency = 0.85,
+	NotificationDuration = Color3.fromRGB(255, 255, 255),
+	NotificationDurationTransparency = 0.9,
+	NotificationTitle = Color3.fromRGB(245, 245, 250),
+	NotificationTitleTransparency = 0,
+	NotificationContent = Color3.fromRGB(190, 196, 214),
+	NotificationContentTransparency = 0,
+	Text = Color3.fromRGB(245, 245, 250),
+}
+
+local DEFAULT_ICONS = {
+	info = "rbxassetid://10723415903",
+	success = "rbxassetid://10709790644",
+	warning = "rbxassetid://10709752996",
+	error = "rbxassetid://10747384394",
+	x = "rbxassetid://10747384394",
+}
+
+local function hyperStr(val)
+	if type(GetStr) == "function" then
+		return GetStr(val)
+	end
+	return tostring(val or "")
+end
+
+local function newInst(className, props, children)
+	if type(Create) == "function" then
+		local ok, inst = pcall(Create, className, nil, props, children)
+		if ok and typeof(inst) == "Instance" then
+			return inst
+		end
+	end
 	local inst = Instance.new(className)
+	local parent = nil
 	if props then
 		for k, v in pairs(props) do
-			if k ~= "Parent" then
+			if k == "Parent" then
+				parent = v
+			else
 				pcall(function() inst[k] = v end)
 			end
 		end
@@ -58,41 +82,43 @@ local function fallbackCreate(className, parent, props, children)
 	return inst
 end
 
-local function newInst(className, parent, props, children)
-	if type(Create) == "function" then
-		local ok, inst = pcall(Create, className, parent, props, children)
-		if ok and typeof(inst) == "Instance" then
-			return inst
+local function tweenInst(inst, duration, props, style, dir)
+	local t = duration or 0.45
+	local easing = style or Enum.EasingStyle.Quint
+	local direction = dir or Enum.EasingDirection.Out
+
+	if type(CreateTween) == "function" then
+		local ok = pcall(function()
+			for k, v in pairs(props) do
+				CreateTween({ inst, k, v, t, false, easing, direction })
+			end
+		end)
+		if ok then
+			return { Play = function() end }
 		end
 	end
-	return fallbackCreate(className, parent, props, children)
+
+	local tw = TweenService:Create(inst, TweenInfo.new(t, easing, direction), props)
+	tw:Play()
+	return tw
 end
 
-local function addCorner(inst, radius)
-	if type(Make) == "function" then
-		local ok, res = pcall(Make, "Corner", inst, UDim.new(0, radius))
-		if ok and typeof(res) == "Instance" then
-			return res
+local function resolveIcon(icon)
+	if type(icon) ~= "string" or icon == "" then
+		return nil
+	end
+	if type(Library.GetIcon) == "function" then
+		local ok, resolved = pcall(function()
+			return Library:GetIcon(icon)
+		end)
+		if ok and type(resolved) == "string" and resolved ~= "" then
+			return resolved
 		end
 	end
-	return fallbackCreate("UICorner", inst, { CornerRadius = UDim.new(0, radius) })
-end
-
-local function addStroke(inst, props)
-	if type(Make) == "function" then
-		local ok, res = pcall(Make, "Stroke", inst, props)
-		if ok and typeof(res) == "Instance" then
-			return res
-		end
+	if icon:find("rbxassetid://") then
+		return icon
 	end
-	return fallbackCreate("UIStroke", inst, props)
-end
-
-local function hyperStr(val)
-	if type(GetStr) == "function" then
-		return GetStr(val)
-	end
-	return tostring(val or "")
+	return DEFAULT_ICONS[string.lower(icon)] or icon
 end
 
 local function resolveUiRoot()
@@ -107,469 +133,332 @@ local function resolveUiRoot()
 	return lp and lp:FindFirstChildOfClass("PlayerGui") or nil
 end
 
-local MAX_VISIBLE = 3
-local activeToasts = {}
-local holderFrame = nil
-local boundGui = nil
-local notifyOrder = 0
-
-local function playTween(inst, props, time, style, dir)
-	if not inst or not inst.Parent then return nil end
-	local t = time or 0.24
-	local easing = style or Enum.EasingStyle.Quint
-	local direction = dir or Enum.EasingDirection.Out
-
-	if type(CreateTween) == "function" then
-		local ok = pcall(function()
-			for k, v in pairs(props) do
-				CreateTween({ inst, k, v, t, false, easing, direction })
-			end
-		end)
-		if ok then return nil end
+local function ensureHolderGui(parent)
+	if parent and (parent:IsA("ScreenGui") or parent:IsA("Frame")) then
+		return parent
 	end
-
-	local tw = TweenService:Create(inst, TweenInfo.new(t, easing, direction), props)
-	tw:Play()
-	return tw
-end
-
-local function resolveNotifyParent(winState)
-	local winGui = winState and winState.ScreenGui
-	local root = resolveUiRoot()
-	if not root then
-		return (winGui and winGui.Parent and winGui) or ctx.ScreenGui
-	end
+	local root = parent or resolveUiRoot()
+	if not root then return nil end
 	local existing = root:FindFirstChild("NutriexNotifyGui")
 	if existing and existing:IsA("ScreenGui") then
 		return existing
 	end
-	return newInst("ScreenGui", root, {
+	return newInst("ScreenGui", {
 		Name = "NutriexNotifyGui",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 999
+		DisplayOrder = 99999,
+		Parent = root,
 	})
 end
 
-local function ensureHolder(winState)
-	local parentGui = resolveNotifyParent(winState)
-	if not parentGui then return nil end
-
-	if holderFrame and holderFrame.Parent and boundGui == parentGui then
-		return holderFrame
-	end
-
-	boundGui = parentGui
-	holderFrame = newInst("Frame", parentGui, {
-		Name = "NutriexNotifyHolder",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -16, 0, 68),
-		Size = UDim2.new(0, 310, 1, -84),
-		BackgroundTransparency = 1,
-		ClipsDescendants = false,
-		ZIndex = 95
-	}, {
-		newInst("UIListLayout", nil, {
-			HorizontalAlignment = Enum.HorizontalAlignment.Right,
-			VerticalAlignment = Enum.VerticalAlignment.Top,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 8)
-		})
-	})
-
-	return holderFrame
-end
-
-local function dismissToast(toast, instant)
-	if not toast or toast.Closing then return end
-	toast.Closing = true
-	toast.Alive = false
-	toast.TimerToken = (toast.TimerToken or 0) + 1
-
-	local idx = table.find(activeToasts, toast)
-	if idx then
-		table.remove(activeToasts, idx)
-	end
-
-	if toast.BarTween then
-		pcall(function() toast.BarTween:Cancel() end)
-		toast.BarTween = nil
-	end
-
-	local main = toast.Main
-	if main and main.Parent then
-		if instant then
-			main:Destroy()
-			return
-		end
-
-		playTween(main, {
-			Position = UDim2.new(1.25, 0, 0, 0),
-			BackgroundTransparency = 1
-		}, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-
-		if type(toast.FadeOut) == "function" then
-			toast.FadeOut()
-		end
-
-		task.delay(0.26, function()
-			if main and main.Parent then
-				main:Destroy()
-			end
-		end)
-	end
-end
-
-local function enforceMaxVisible(targetMax)
-	local maxCount = targetMax or MAX_VISIBLE
-	for i = #activeToasts, 1, -1 do
-		local t = activeToasts[i]
-		if not t or not t.Alive or t.Closing then
-			table.remove(activeToasts, i)
-		end
-	end
-	while #activeToasts > maxCount do
-		local oldest = activeToasts[1]
-		dismissToast(oldest, #activeToasts > (maxCount + 2))
-	end
-end
-
-local function countAliveToasts()
-	local n = 0
-	for _, t in ipairs(activeToasts) do
-		if t.Alive and not t.Closing then
-			n += 1
-		end
-	end
-	return n
-end
-
-local function Notify(Configs, winState)
-	if type(Configs) == "string" then
-		Configs = { Content = Configs }
-	end
-	Configs = Configs or {}
-
-	local holder = ensureHolder(winState)
-	if not holder then return nil end
-
-	enforceMaxVisible(MAX_VISIBLE - 1)
-
-	local titleText = hyperStr(Configs[1] or Configs.Title or "Nutriex Hub")
-	local bodyText = hyperStr(Configs[2] or Configs.Content or Configs.Text or Configs.Desc or "")
-	local duration = tonumber(Configs.Duration or Configs.Time) or 4
-	if duration < 0 then duration = 0 end
-	local canClose = Configs.CanClose ~= false
-
-	local kind = string.lower(tostring(Configs.Type or Configs.Kind or "info"))
-	local accentColor = FIXED_THEME.Types[kind] or FIXED_THEME.Types.info
-	local iconAsset = Configs.Icon or FIXED_THEME.Icons[kind] or FIXED_THEME.Icons.info
-
-	local actionText = Configs.ActionText or Configs.ButtonText
-	local actionCallback = Configs.Callback or Configs.OnAction
-
-	notifyOrder += 1
-	local toast = {
-		Closing = false,
-		Alive = true,
-		Order = notifyOrder,
-		Remaining = duration,
-		Paused = false
+function NotificationModule.Init(Parent)
+	local NotModule = {
+		Lower = false,
 	}
 
-	local main = newInst("Frame", holder, {
-		Name = "NotifyMain",
-		LayoutOrder = toast.Order,
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Position = UDim2.new(1.25, 0, 0, 0),
-		BackgroundColor3 = FIXED_THEME.Surface,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		ZIndex = 97
-	})
-	toast.Main = main
-
-	addCorner(main, FIXED_THEME.CornerRadius)
-	local stroke = addStroke(main, {
-		Color = FIXED_THEME.Stroke,
-		Transparency = 1,
-		Thickness = 1.1
-	})
-
-	local iconBadge = newInst("Frame", main, {
-		Name = "IconBadge",
-		Size = UDim2.fromOffset(28, 28),
-		Position = UDim2.fromOffset(12, 12),
-		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = 99
-	})
-	addCorner(iconBadge, 8)
-
-	local iconLabel = newInst("ImageLabel", iconBadge, {
-		Name = "Icon",
-		Size = UDim2.fromOffset(15, 15),
-		Position = UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundTransparency = 1,
-		Image = iconAsset,
-		ImageColor3 = accentColor,
-		ImageTransparency = 1,
-		ZIndex = 100
-	})
-
-	local closeBtn = nil
-	if canClose then
-		closeBtn = newInst("ImageButton", main, {
-			Name = "Close",
-			Size = UDim2.fromOffset(18, 18),
-			Position = UDim2.new(1, -12, 0, 12),
-			AnchorPoint = Vector2.new(1, 0),
-			BackgroundTransparency = 1,
-			AutoButtonColor = false,
-			Image = "rbxassetid://10747384394",
-			ImageTransparency = 1,
-			ImageColor3 = FIXED_THEME.SubText,
-			ZIndex = 101
-		})
-		closeBtn.MouseEnter:Connect(function()
-			playTween(closeBtn, { ImageTransparency = 0, ImageColor3 = Color3.fromRGB(255, 92, 92) }, 0.12)
-		end)
-		closeBtn.MouseLeave:Connect(function()
-			playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = FIXED_THEME.SubText }, 0.12)
-		end)
-		closeBtn.Activated:Connect(function()
-			dismissToast(toast)
-		end)
+	function NotModule.SetLower(val)
+		NotModule.Lower = val
+		NotModule.Frame.Size = val and NotificationModule.SizeLower or NotificationModule.Size
 	end
 
-	local rightPad = canClose and 86 or 60
-	local textStack = newInst("Frame", main, {
-		Name = "TextStack",
-		Position = UDim2.fromOffset(48, 12),
-		Size = UDim2.new(1, -rightPad, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
+	local targetParent = ensureHolderGui(Parent)
+
+	NotModule.Frame = newInst("Frame", {
+		Position = UDim2.new(1, -116 / 4, 0, 56),
+		AnchorPoint = Vector2.new(1, 0),
+		Size = NotificationModule.Size,
+		Parent = targetParent,
 		BackgroundTransparency = 1,
-		ZIndex = 99
 	}, {
-		newInst("UIListLayout", nil, {
-			Padding = UDim.new(0, 3),
-			SortOrder = Enum.SortOrder.LayoutOrder
+		newInst("UIListLayout", {
+			HorizontalAlignment = "Center",
+			SortOrder = "LayoutOrder",
+			VerticalAlignment = "Bottom",
+			Padding = UDim.new(0, 8),
 		}),
-		newInst("UIPadding", nil, {
-			PaddingBottom = UDim.new(0, actionText and 14 or 16)
-		})
+		newInst("UIPadding", {
+			PaddingBottom = UDim.new(0, 116 / 4),
+		}),
 	})
 
-	local titleLabel = newInst("TextLabel", textStack, {
-		Name = "Title",
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextSize = 13.5,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = FIXED_THEME.Text,
-		TextTransparency = 1,
-		Text = titleText,
-		LayoutOrder = 1,
-		ZIndex = 100
-	})
+	NotificationModule.Holder = NotModule.Frame
+	return NotModule
+end
 
-	local bodyLabel = nil
-	if bodyText ~= "" then
-		bodyLabel = newInst("TextLabel", textStack, {
-			Name = "Body",
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
+function NotificationModule.New(ConfigData)
+	ConfigData = ConfigData or {}
+
+	local holder = ConfigData.Holder or NotificationModule.Holder
+	if not holder then
+		local init = NotificationModule.Init(ConfigData.Parent)
+		holder = init and init.Frame
+	end
+
+	local Notification = {
+		Title = hyperStr(ConfigData.Title or "Notification"),
+		Content = ConfigData.Content and hyperStr(ConfigData.Content) or nil,
+		Icon = ConfigData.Icon or nil,
+		Background = ConfigData.Background,
+		BackgroundImageTransparency = ConfigData.BackgroundImageTransparency,
+		Duration = ConfigData.Duration or 5,
+		Buttons = ConfigData.Buttons or {},
+		CanClose = ConfigData.CanClose ~= false,
+		UIElements = {},
+		Closed = false,
+	}
+
+	NotificationModule.NotificationIndex = NotificationModule.NotificationIndex + 1
+	NotificationModule.Notifications[NotificationModule.NotificationIndex] = Notification
+
+	local Icon
+	if Notification.Icon then
+		local iconImg = resolveIcon(Notification.Icon)
+		if iconImg then
+			Icon = newInst("ImageLabel", {
+				Size = UDim2.new(0, 26, 0, 26),
+				Position = UDim2.new(0, NotificationModule.UIPadding, 0, NotificationModule.UIPadding),
+				BackgroundTransparency = 1,
+				Image = iconImg,
+				ImageColor3 = FIXED_COLORS.Text,
+			})
+		end
+	end
+
+	local CloseButton
+	if Notification.CanClose then
+		CloseButton = newInst("ImageButton", {
+			Image = DEFAULT_ICONS.x,
 			BackgroundTransparency = 1,
+			Size = UDim2.new(0, 16, 0, 16),
+			Position = UDim2.new(1, -NotificationModule.UIPadding, 0, NotificationModule.UIPadding),
+			AnchorPoint = Vector2.new(1, 0),
+			ImageColor3 = FIXED_COLORS.Text,
+			ImageTransparency = 0.4,
+		}, {
+			newInst("TextButton", {
+				Size = UDim2.new(1, 8, 1, 8),
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0.5, 0),
+				Text = "",
+			}),
+		})
+	end
+
+	local Duration = newInst("Frame", {
+		Size = UDim2.new(0, 0, 1, 0),
+		BorderSizePixel = 0,
+		BackgroundTransparency = FIXED_COLORS.NotificationDurationTransparency,
+		BackgroundColor3 = FIXED_COLORS.NotificationDuration,
+	}, {
+		newInst("UICorner", {
+			CornerRadius = UDim.new(0, NotificationModule.UICorner),
+		}),
+	})
+
+	local TextContainer = newInst("Frame", {
+		Size = UDim2.new(1, Notification.Icon and -28 - NotificationModule.UIPadding or 0, 1, 0),
+		Position = UDim2.new(1, 0, 0, 0),
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundTransparency = 1,
+		AutomaticSize = "Y",
+	}, {
+		newInst("UIPadding", {
+			PaddingTop = UDim.new(0, NotificationModule.UIPadding),
+			PaddingLeft = UDim.new(0, NotificationModule.UIPadding),
+			PaddingRight = UDim.new(0, NotificationModule.UIPadding),
+			PaddingBottom = UDim.new(0, NotificationModule.UIPadding),
+		}),
+		newInst("TextLabel", {
+			AutomaticSize = "Y",
+			Size = UDim2.new(1, -30 - NotificationModule.UIPadding, 0, 0),
 			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextSize = 12,
-			Font = Enum.Font.Gotham,
-			TextColor3 = FIXED_THEME.SubText,
-			TextTransparency = 1,
-			Text = bodyText,
-			LayoutOrder = 2,
-			ZIndex = 100
-		})
-	end
-
-	local actionBtn = nil
-	if actionText and type(actionCallback) == "function" then
-		actionBtn = newInst("TextButton", textStack, {
-			Name = "Action",
-			Size = UDim2.new(1, 0, 0, 24),
-			BackgroundColor3 = FIXED_THEME.SurfaceAlt,
+			TextXAlignment = "Left",
+			RichText = true,
 			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
+			TextSize = 18,
+			TextColor3 = FIXED_COLORS.NotificationTitle,
+			TextTransparency = FIXED_COLORS.NotificationTitleTransparency,
+			Text = Notification.Title,
+			Font = Enum.Font.GothamSemibold,
+		}),
+		newInst("UIListLayout", {
+			Padding = UDim.new(0, NotificationModule.UIPadding / 3),
+		}),
+	})
+
+	if Notification.Content then
+		newInst("TextLabel", {
+			AutomaticSize = "Y",
+			Size = UDim2.new(1, 0, 0, 0),
+			TextWrapped = true,
+			TextXAlignment = "Left",
+			RichText = true,
+			BackgroundTransparency = 1,
+			TextSize = 15,
+			TextColor3 = FIXED_COLORS.NotificationContent,
+			TextTransparency = FIXED_COLORS.NotificationContentTransparency,
+			Text = Notification.Content,
 			Font = Enum.Font.GothamMedium,
-			TextSize = 11.5,
-			TextColor3 = FIXED_THEME.Text,
-			TextTransparency = 1,
-			Text = hyperStr(actionText),
-			LayoutOrder = 3,
-			ZIndex = 100
+			Parent = TextContainer,
 		})
-		addCorner(actionBtn, 7)
-		actionBtn.Activated:Connect(function()
-			task.spawn(actionCallback)
-			dismissToast(toast)
-		end)
 	end
 
-	local barTrack = newInst("Frame", main, {
-		Name = "ProgressTrack",
-		Size = UDim2.new(1, 0, 0, 2.5),
-		Position = UDim2.new(0, 0, 1, -2.5),
-		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
+	local DurationClipFrame = newInst("Frame", {
+		Size = UDim2.new(1, 0, 1, 0),
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
 		ClipsDescendants = true,
-		ZIndex = 102
+	}, {
+		Duration,
 	})
-	local barFill = newInst("Frame", barTrack, {
-		Name = "ProgressFill",
-		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(0, 0),
-		BackgroundColor3 = accentColor,
-		BackgroundTransparency = 1,
+
+	local Main = newInst("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		Position = UDim2.new(2, 0, 1, 0),
+		AnchorPoint = Vector2.new(0, 1),
+		AutomaticSize = "Y",
 		BorderSizePixel = 0,
-		ZIndex = 103
+		BackgroundTransparency = 0.05,
+		BackgroundColor3 = FIXED_COLORS.Notification,
+	}, {
+		newInst("UICorner", {
+			CornerRadius = UDim.new(0, NotificationModule.UICorner),
+		}),
+		newInst("Frame", {
+			Size = UDim2.new(1, 0, 1, 0),
+			BorderSizePixel = 0,
+			BackgroundColor3 = FIXED_COLORS.Notification2,
+			BackgroundTransparency = FIXED_COLORS.Notification2Transparency,
+		}, {
+			newInst("UICorner", {
+				CornerRadius = UDim.new(0, NotificationModule.UICorner),
+			}),
+		}),
+		newInst("Frame", {
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1,
+			Name = "DurationFrame",
+		}, {
+			DurationClipFrame,
+		}),
+		newInst("ImageLabel", {
+			Name = "Background",
+			Image = Notification.Background or "",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 1, 0),
+			ScaleType = "Crop",
+			ImageTransparency = Notification.BackgroundImageTransparency or 1,
+		}, {
+			newInst("UICorner", {
+				CornerRadius = UDim.new(0, NotificationModule.UICorner),
+			}),
+		}),
+		TextContainer,
+		Icon,
+		CloseButton,
 	})
 
-	toast.FadeOut = function()
-		playTween(stroke, { Transparency = 1 }, 0.16)
-		playTween(iconBadge, { BackgroundTransparency = 1 }, 0.16)
-		playTween(iconLabel, { ImageTransparency = 1 }, 0.16)
-		playTween(titleLabel, { TextTransparency = 1 }, 0.16)
-		if bodyLabel then playTween(bodyLabel, { TextTransparency = 1 }, 0.16) end
-		if closeBtn then playTween(closeBtn, { ImageTransparency = 1 }, 0.16) end
-		if actionBtn then playTween(actionBtn, { BackgroundTransparency = 1, TextTransparency = 1 }, 0.16) end
-		playTween(barTrack, { BackgroundTransparency = 1 }, 0.16)
-		playTween(barFill, { BackgroundTransparency = 1 }, 0.16)
-	end
+	local MainContainer = newInst("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		Parent = holder,
+	}, {
+		Main,
+	})
 
-	local function applyType(newKind)
-		if newKind then
-			kind = string.lower(tostring(newKind))
-			accentColor = FIXED_THEME.Types[kind] or FIXED_THEME.Types.info
-			iconAsset = Configs.Icon or FIXED_THEME.Icons[kind] or FIXED_THEME.Icons.info
-		end
-		iconLabel.Image = iconAsset
-		iconLabel.ImageColor3 = accentColor
-		barFill.BackgroundColor3 = accentColor
-	end
-
-	local function startCountdown()
-		if duration <= 0 or not toast.Alive then return end
-		if toast.BarTween then
-			pcall(function() toast.BarTween:Cancel() end)
-		end
-		toast.LastTick = os.clock()
-		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		barFill.Size = UDim2.fromScale(ratio, 1)
-		toast.BarTween = playTween(barFill, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
-
-		local token = (toast.TimerToken or 0) + 1
-		toast.TimerToken = token
-		task.delay(toast.Remaining, function()
-			if toast.Alive and not toast.Paused and toast.TimerToken == token then
-				dismissToast(toast)
-			end
-		end)
-	end
-
-	local function pauseCountdown()
-		if duration <= 0 or not toast.Alive or toast.Paused then return end
-		toast.Paused = true
-		toast.TimerToken = (toast.TimerToken or 0) + 1
-		local elapsed = os.clock() - (toast.LastTick or os.clock())
-		toast.Remaining = math.max(0, toast.Remaining - elapsed)
-		if toast.BarTween then
-			pcall(function() toast.BarTween:Cancel() end)
-			toast.BarTween = nil
-		end
-		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		barFill.Size = UDim2.fromScale(ratio, 1)
-	end
-
-	local function resumeCountdown()
-		if duration <= 0 or not toast.Alive or not toast.Paused then return end
-		toast.Paused = false
-		if toast.Remaining <= 0 then
-			dismissToast(toast)
-		else
-			startCountdown()
+	function Notification:Close()
+		if not Notification.Closed then
+			Notification.Closed = true
+			tweenInst(
+				MainContainer,
+				0.45,
+				{ Size = UDim2.new(1, 0, 0, -8) },
+				Enum.EasingStyle.Quint,
+				Enum.EasingDirection.Out
+			):Play()
+			tweenInst(Main, 0.55, { Position = UDim2.new(2, 0, 1, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
+			task.wait(0.45)
+			MainContainer:Destroy()
 		end
 	end
 
-	main.MouseEnter:Connect(pauseCountdown)
-	main.MouseLeave:Connect(resumeCountdown)
+	task.spawn(function()
+		task.wait()
+		if not MainContainer.Parent then return end
+		tweenInst(
+			MainContainer,
+			0.45,
+			{ Size = UDim2.new(1, 0, 0, Main.AbsoluteSize.Y) },
+			Enum.EasingStyle.Quint,
+			Enum.EasingDirection.Out
+		):Play()
+		tweenInst(Main, 0.45, { Position = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
+		if Notification.Duration then
+			Duration.Size = UDim2.new(0, Main.DurationFrame.AbsoluteSize.X, 1, 0)
+			tweenInst(
+				DurationClipFrame,
+				Notification.Duration,
+				{ Size = UDim2.new(0, 0, 1, 0) },
+				Enum.EasingStyle.Linear,
+				Enum.EasingDirection.InOut
+			):Play()
+			task.wait(Notification.Duration)
+			Notification:Close()
+		end
+	end)
 
-	table.insert(activeToasts, toast)
-	enforceMaxVisible(MAX_VISIBLE)
-
-	playTween(main, {
-		Position = UDim2.fromScale(0, 0),
-		BackgroundTransparency = FIXED_THEME.BackgroundTransparency
-	}, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	playTween(stroke, { Transparency = FIXED_THEME.StrokeTransparency }, 0.2)
-	playTween(iconBadge, { BackgroundTransparency = 0.25 }, 0.2)
-	playTween(iconLabel, { ImageTransparency = 0 }, 0.2)
-	playTween(titleLabel, { TextTransparency = 0 }, 0.2)
-	if bodyLabel then playTween(bodyLabel, { TextTransparency = 0 }, 0.2) end
-	if closeBtn then playTween(closeBtn, { ImageTransparency = 0.35 }, 0.2) end
-	if actionBtn then playTween(actionBtn, { BackgroundTransparency = 0.12, TextTransparency = 0 }, 0.2) end
-
-	if duration > 0 then
-		playTween(barTrack, { BackgroundTransparency = 0.65 }, 0.2)
-		playTween(barFill, { BackgroundTransparency = 0 }, 0.2)
-		startCountdown()
-	else
-		barTrack.Visible = false
+	if CloseButton then
+		local hitBtn = CloseButton:FindFirstChildOfClass("TextButton")
+		if hitBtn then
+			hitBtn.MouseButton1Click:Connect(function()
+				Notification:Close()
+			end)
+		end
 	end
 
-	local api = {}
-	function api:Close() dismissToast(toast) end
-	function api:SetTitle(v) titleLabel.Text = hyperStr(v) end
-	function api:SetContent(v)
-		if bodyLabel then bodyLabel.Text = hyperStr(v) end
-	end
-	function api:SetType(v) applyType(v) end
-	function api:Pause() pauseCountdown() end
-	function api:Resume() resumeCountdown() end
-	return api
+	return Notification
 end
 
 local function attach(targetLibrary, targetWindow)
 	local winState = (type(targetWindow) == "table" and targetWindow._State) or nil
+	local winGui = winState and winState.ScreenGui
+
+	local function notifyWrapper(cfg)
+		if type(cfg) == "string" then
+			cfg = { Content = cfg }
+		end
+		cfg = cfg or {}
+		local payload = table.clone(cfg)
+		payload.Window = payload.Window or targetWindow
+		payload.Parent = payload.Parent or winGui
+		payload.Holder = payload.Holder or NotificationModule.Holder
+		return NotificationModule.New(payload)
+	end
 
 	if type(targetLibrary) == "table" then
 		targetLibrary.Notify = function(_, cfg)
-			return Notify(cfg, winState)
+			return notifyWrapper(cfg)
 		end
 		targetLibrary._NutriexNotifyAttached = true
 	end
 
 	if type(targetWindow) == "table" then
 		targetWindow.Notify = function(_, cfg)
-			return Notify(cfg, winState)
+			return notifyWrapper(cfg)
 		end
 	end
 end
 
 local NotifyModule = {
-	Notify = function(cfg) return Notify(cfg, nil) end,
+	Notify = function(cfg)
+		return NotificationModule.New(type(cfg) == "string" and { Content = cfg } or (cfg or {}))
+	end,
+	Init = NotificationModule.Init,
+	New = NotificationModule.New,
 	Attach = attach,
-	RefreshTheme = function() end,
-	GetActiveCount = countAliveToasts
+	Module = NotificationModule,
 }
 
 ctx.Notify = NotifyModule.Notify
