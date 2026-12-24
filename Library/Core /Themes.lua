@@ -1167,17 +1167,20 @@ function Library:SetTheme(newTheme)
 	end
 end
 
-function Library:SetScale(newScale)
+function Library:SetScale(NewScale)
 	local camera = workspace.CurrentCamera
-	local viewportY = (camera and camera.ViewportSize.Y) or 720
-	local uiScale = viewportY / math.clamp(newScale, 300, 2000)
+	local viewportSize = (camera and camera.ViewportSize) or Vector2.new(1280, 720)
+	local computedScale = viewportSize.Y / math.clamp(NewScale, 300, 2000)
 
-	if ctx.UIScale then
-		TweenService:Create(ctx.UIScale, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-			Scale = uiScale
-		}):Play()
+	ctx.UIScaleValue = computedScale
+	if Library.Save then
+		Library.Save.ScaleValue = NewScale
 	end
-	ctx.UIScaleValue = uiScale
+
+	local mainUIScale = ctx.MainUIScale or ctx.UIScale
+	if mainUIScale and mainUIScale:IsA("UIScale") then
+		mainUIScale.Scale = computedScale
+	end
 end
 
 local Module = {
