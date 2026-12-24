@@ -40,12 +40,18 @@ local function getCurrentTheme()
 	return (lib and lib.Themes and lib.Themes.Darker) or {}
 end
 
+local function getThemeValue(key, fallback)
+	local theme = getCurrentTheme()
+	local val = theme and theme[key]
+	if val ~= nil then return val end
+	return fallback
+end
+
 local function getThemeColor3(key, fallback)
 	if type(Themes.GetThemeColor3) == "function" then
 		return Themes.GetThemeColor3(key, fallback)
 	end
-	local theme = getCurrentTheme()
-	local val = theme and theme[key]
+	local val = getThemeValue(key, fallback)
 	if typeof(val) == "Color3" then return val end
 	if typeof(val) == "ColorSequence" and #val.Keypoints > 0 then return val.Keypoints[1].Value end
 	return fallback
@@ -55,11 +61,37 @@ local function getThemeSequence(key, fallback)
 	if type(Themes.GetThemeSequence) == "function" then
 		return Themes.GetThemeSequence(key, fallback)
 	end
-	local theme = getCurrentTheme()
-	local val = theme and theme[key]
+	local val = getThemeValue(key, fallback)
 	if typeof(val) == "ColorSequence" then return val end
 	if typeof(val) == "Color3" then return ColorSequence.new(val) end
-	return ColorSequence.new(fallback or Color3.fromRGB(20, 20, 20))
+	return ColorSequence.new(fallback or Color3.fromRGB(28, 30, 40))
+end
+
+local function resolveSurfaceColor()
+	local hub2 = getThemeColor3("Color Hub 2", nil)
+	if typeof(hub2) == "Color3" then
+		local lum = (hub2.R * 0.299) + (hub2.G * 0.587) + (hub2.B * 0.114)
+		if lum < 0.03 then
+			return Color3.fromRGB(24, 26, 36)
+		end
+		return hub2
+	end
+	return Color3.fromRGB(24, 26, 36)
+end
+
+local function resolveGradientSequence()
+	local base = resolveSurfaceColor()
+	local seq = getThemeSequence("Color Hub 1", base)
+	local kps = seq.Keypoints
+	if #kps >= 2 then
+		local lum0 = (kps[1].Value.R * 0.299) + (kps[1].Value.G * 0.587) + (kps[1].Value.B * 0.114)
+		local lum1 = (kps[#kps].Value.R * 0.299) + (kps[#kps].Value.G * 0.587) + (kps[#kps].Value.B * 0.114)
+		if lum0 < 0.03 and lum1 < 0.03 then
+			local lighter = base:Lerp(Color3.new(1, 1, 1), 0.12)
+			return ColorSequence.new(base, lighter)
+		end
+	end
+	return seq
 end
 
 local function resolveUiRoot()
@@ -97,7 +129,7 @@ local TYPE_ICONS = {
 
 local function playTween(inst, props, time, style, dir)
 	if not inst or not inst.Parent then return nil end
-	if type(CreateTween) == "function" and not props.GroupTransparency then
+	if type(CreateTween) == "function" then
 		local ok, res = pcall(function()
 			local t = time or 0.2
 			local easing = style or Enum.EasingStyle.Quint
@@ -172,7 +204,7 @@ local function ensureHolder(winState)
 		Name = "NutriexNotifyHolder",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -14, 1, -14),
-		Size = UDim2.new(0, 282, 1, -28),
+		Size = UDim2.new(0, 286, 1, -28),
 		BackgroundTransparency = 1,
 		ZIndex = 95
 	})
@@ -213,13 +245,19 @@ local function dismissToast(toast)
 	local scale = toast.Scale
 	if slot and slot.Parent then
 		if inner then
-			playTween(inner, { Position = UDim2.fromOffset(320, 0) }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			playTween(inner, {
+				Position = UDim2.fromOffset(320, 0),
+				BackgroundTransparency = 1
+			}, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		end
+		if toast.Stroke then
+			playTween(toast.Stroke, { Transparency = 1 }, 0.16)
 		end
 		if scale then
 			playTween(scale, { Scale = 0.92 }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		end
-		if toast.Canvas then
-			playTween(toast.Canvas, { GroupTransparency = 1 }, 0.18)
+		if type(toast.FadeOut) == "function" then
+			toast.FadeOut()
 		end
 		task.delay(0.22, function()
 			if slot and slot.Parent then
@@ -275,43 +313,43 @@ local function Notify(Configs, winState)
 	})
 	toast.Slot = slot
 
-	local canUseCanvas = pcall(function() return Instance.new("CanvasGroup") end)
-	local inner = Create(canUseCanvas and "CanvasGroup" or "Frame", slot, {
+	local surfaceColor = resolveSurfaceColor()
+
+	local inner = Create("Frame", slot, {
 		Name = "NotifyInner",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Position = UDim2.fromOffset(320, 0),
-		BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(22, 24, 32)),
-		BackgroundTransparency = canUseCanvas and 0 or 0.06,
+		BackgroundColor3 = surfaceColor,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 97
 	})
-	if canUseCanvas then
-		inner.GroupTransparency = 1
-		toast.Canvas = inner
-	end
 	toast.Inner = inner
 
 	local innerScale = ensureScale(inner, 0.94)
 	toast.Scale = innerScale
 
 	Make("Corner", inner, UDim.new(0, 11))
-	InsertTheme(Create("UIGradient", inner, {
-		Color = getThemeSequence("Color Hub 1", Color3.fromRGB(16, 17, 24)),
-		Rotation = 135
-	}), "Gradient")
 
-	local stroke = InsertTheme(Make("Stroke", inner, {
-		Color = getThemeColor3("Color Stroke", Color3.fromRGB(54, 58, 76)),
-		Transparency = 0.35,
-		Thickness = 1.1
-	}), "Stroke")
+	local gradient = Create("UIGradient", inner, {
+		Color = resolveGradientSequence(),
+		Rotation = 135
+	})
+
+	local stroke = Make("Stroke", inner, {
+		Color = getThemeColor3("Color Stroke", Color3.fromRGB(62, 68, 92)),
+		Transparency = 1,
+		Thickness = 1.15
+	})
+	toast.Stroke = stroke
 
 	local accentBar = Create("Frame", inner, {
 		Size = UDim2.new(0, 4, 1, 0),
 		Position = UDim2.new(0, 0, 0, 0),
 		BackgroundColor3 = accentResolver(),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 98
 	})
@@ -352,7 +390,7 @@ local function Notify(Configs, winState)
 		Position = UDim2.new(0, 0, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		BackgroundColor3 = accentResolver(),
-		BackgroundTransparency = 0.84,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 99
 	})
@@ -365,10 +403,11 @@ local function Notify(Configs, winState)
 		BackgroundTransparency = 1,
 		Image = iconAsset,
 		ImageColor3 = accentResolver(),
+		ImageTransparency = 1,
 		ZIndex = 100
 	})
 
-	local titleLabel = InsertTheme(Create("TextLabel", topRow, {
+	local titleLabel = Create("TextLabel", topRow, {
 		Size = UDim2.new(1, -44, 1, 0),
 		Position = UDim2.fromOffset(24, 0),
 		BackgroundTransparency = 1,
@@ -377,32 +416,33 @@ local function Notify(Configs, winState)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)),
+		TextTransparency = 1,
 		Text = titleText,
 		ZIndex = 99
-	}), "Text")
+	})
 
-	local closeBtn = InsertTheme(Create("ImageButton", topRow, {
+	local closeBtn = Create("ImageButton", topRow, {
 		Size = UDim2.fromOffset(16, 16),
 		Position = UDim2.new(1, 0, 0.5, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Image = "rbxassetid://10747384394",
-		ImageTransparency = 0.35,
-		ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(165, 170, 190)),
+		ImageTransparency = 1,
+		ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(180, 186, 206)),
 		ZIndex = 100
-	}), "DarkText")
+	})
 
 	closeBtn.MouseEnter:Connect(function()
 		playTween(closeBtn, { ImageTransparency = 0, ImageColor3 = Color3.fromRGB(255, 92, 92) }, 0.12)
 	end)
 	closeBtn.MouseLeave:Connect(function()
-		playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(165, 170, 190)) }, 0.12)
+		playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(180, 186, 206)) }, 0.12)
 	end)
 
 	local bodyLabel = nil
 	if bodyText ~= "" then
-		bodyLabel = InsertTheme(Create("TextLabel", bodyStack, {
+		bodyLabel = Create("TextLabel", bodyStack, {
 			Size = UDim2.new(1, 0, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
@@ -410,33 +450,36 @@ local function Notify(Configs, winState)
 			TextSize = 11,
 			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(185, 190, 208)),
+			TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(190, 196, 214)),
+			TextTransparency = 1,
 			Text = bodyText,
 			LayoutOrder = 2,
 			ZIndex = 99
-		}), "DarkText")
+		})
 	end
 
+	local actionBtn, actionStroke = nil, nil
 	if actionText and type(actionCallback) == "function" then
-		local actionBtn = InsertTheme(Create("TextButton", bodyStack, {
+		actionBtn = Create("TextButton", bodyStack, {
 			Size = UDim2.new(1, 0, 0, 24),
-			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(32, 34, 44)),
-			BackgroundTransparency = 0.18,
+			BackgroundColor3 = resolveSurfaceColor():Lerp(Color3.new(1, 1, 1), 0.08),
+			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Font = Enum.Font.GothamMedium,
 			TextSize = 11,
 			TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)),
+			TextTransparency = 1,
 			Text = hyperStr(actionText),
 			LayoutOrder = 3,
 			ZIndex = 99
-		}), "Frame")
+		})
 		Make("Corner", actionBtn, UDim.new(0, 7))
-		local actionStroke = InsertTheme(Make("Stroke", actionBtn, {
+		actionStroke = Make("Stroke", actionBtn, {
 			Color = accentResolver(),
-			Transparency = 0.55,
+			Transparency = 1,
 			Thickness = 1
-		}), "Stroke")
+		})
 
 		actionBtn.MouseEnter:Connect(function()
 			playTween(actionBtn, { BackgroundTransparency = 0.05 }, 0.12)
@@ -456,16 +499,32 @@ local function Notify(Configs, winState)
 		Size = UDim2.new(1, 0, 0, 2.5),
 		Position = UDim2.new(0, 0, 1, -2.5),
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.9,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 99
 	})
 	local progressFill = Create("Frame", progressBg, {
 		Size = UDim2.new(1, 0, 1, 0),
 		BackgroundColor3 = accentResolver(),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 100
 	})
+
+	toast.FadeOut = function()
+		playTween(accentBar, { BackgroundTransparency = 1 }, 0.16)
+		playTween(iconBadge, { BackgroundTransparency = 1 }, 0.16)
+		playTween(icon, { ImageTransparency = 1 }, 0.16)
+		playTween(titleLabel, { TextTransparency = 1 }, 0.16)
+		playTween(closeBtn, { ImageTransparency = 1 }, 0.16)
+		if bodyLabel then playTween(bodyLabel, { TextTransparency = 1 }, 0.16) end
+		if actionBtn then
+			playTween(actionBtn, { BackgroundTransparency = 1, TextTransparency = 1 }, 0.16)
+		end
+		if actionStroke then playTween(actionStroke, { Transparency = 1 }, 0.16) end
+		playTween(progressBg, { BackgroundTransparency = 1 }, 0.16)
+		playTween(progressFill, { BackgroundTransparency = 1 }, 0.16)
+	end
 
 	local function applyAccent(newKind)
 		if newKind then
@@ -474,12 +533,27 @@ local function Notify(Configs, winState)
 			iconAsset = TYPE_ICONS[kind] or TYPE_ICONS.info
 		end
 		local c = accentResolver()
+		local surf = resolveSurfaceColor()
+		inner.BackgroundColor3 = surf
+		gradient.Color = resolveGradientSequence()
 		accentBar.BackgroundColor3 = c
 		iconBadge.BackgroundColor3 = c
 		icon.Image = iconAsset
 		icon.ImageColor3 = c
+		titleLabel.TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250))
+		closeBtn.ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(180, 186, 206))
+		if bodyLabel then
+			bodyLabel.TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(190, 196, 214))
+		end
+		if actionBtn then
+			actionBtn.BackgroundColor3 = surf:Lerp(Color3.new(1, 1, 1), 0.08)
+			actionBtn.TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250))
+		end
+		if actionStroke then
+			actionStroke.Color = c
+		end
 		progressFill.BackgroundColor3 = c
-		stroke.Color = getThemeColor3("Color Stroke", Color3.fromRGB(54, 58, 76))
+		stroke.Color = getThemeColor3("Color Stroke", Color3.fromRGB(62, 68, 92))
 	end
 
 	toast.Refresher = registerRefresher(function()
@@ -540,13 +614,25 @@ local function Notify(Configs, winState)
 	table.insert(activeToasts, toast)
 	trimQueue()
 
-	playTween(inner, { Position = UDim2.fromOffset(0, 0) }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	playTween(inner, {
+		Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 0.08
+	}, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 	playTween(innerScale, { Scale = 1 }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	if toast.Canvas then
-		playTween(toast.Canvas, { GroupTransparency = 0 }, 0.22)
+	playTween(stroke, { Transparency = 0.35 }, 0.22)
+	playTween(accentBar, { BackgroundTransparency = 0 }, 0.22)
+	playTween(iconBadge, { BackgroundTransparency = 0.84 }, 0.22)
+	playTween(icon, { ImageTransparency = 0 }, 0.22)
+	playTween(titleLabel, { TextTransparency = 0 }, 0.22)
+	playTween(closeBtn, { ImageTransparency = 0.35 }, 0.22)
+	if bodyLabel then playTween(bodyLabel, { TextTransparency = 0 }, 0.22) end
+	if actionBtn then
+		playTween(actionBtn, { BackgroundTransparency = 0.18, TextTransparency = 0 }, 0.22)
 	end
-
+	if actionStroke then playTween(actionStroke, { Transparency = 0.55 }, 0.22) end
 	if duration > 0 then
+		playTween(progressBg, { BackgroundTransparency = 0.9 }, 0.22)
+		playTween(progressFill, { BackgroundTransparency = 0 }, 0.22)
 		startCountdown()
 	else
 		progressBg.Visible = false
