@@ -14,21 +14,19 @@ local CreateTween = Elements.CreateTween
 local GetStr = Elements.GetStr
 
 local FIXED_THEME = {
-	Surface = Color3.fromRGB(20, 22, 30),
-	SurfaceGradA = Color3.fromRGB(16, 18, 25),
-	SurfaceGradB = Color3.fromRGB(28, 31, 43),
-	SurfaceAlt = Color3.fromRGB(30, 33, 46),
-	Stroke = Color3.fromRGB(56, 62, 86),
-	Text = Color3.fromRGB(244, 246, 252),
-	SubText = Color3.fromRGB(182, 189, 210),
-	BackgroundTransparency = 0.06,
+	Surface = Color3.fromRGB(22, 24, 34),
+	SurfaceAlt = Color3.fromRGB(32, 36, 50),
+	Stroke = Color3.fromRGB(64, 70, 96),
+	Text = Color3.fromRGB(245, 247, 252),
+	SubText = Color3.fromRGB(182, 190, 212),
+	BackgroundTransparency = 0.08,
 	StrokeTransparency = 0.35,
-	CornerRadius = 16,
+	CornerRadius = 14,
 	Types = {
-		info = Color3.fromRGB(130, 148, 255),
-		success = Color3.fromRGB(82, 214, 142),
+		info = Color3.fromRGB(122, 145, 255),
+		success = Color3.fromRGB(72, 212, 138),
 		warning = Color3.fromRGB(248, 190, 74),
-		error = Color3.fromRGB(242, 98, 108),
+		error = Color3.fromRGB(242, 92, 104),
 	},
 	Icons = {
 		info = "rbxassetid://10723415903",
@@ -117,7 +115,7 @@ local notifyOrder = 0
 
 local function playTween(inst, props, time, style, dir)
 	if not inst or not inst.Parent then return nil end
-	local t = time or 0.25
+	local t = time or 0.24
 	local easing = style or Enum.EasingStyle.Quint
 	local direction = dir or Enum.EasingDirection.Out
 
@@ -165,20 +163,18 @@ local function ensureHolder(winState)
 	boundGui = parentGui
 	holderFrame = newInst("Frame", parentGui, {
 		Name = "NutriexNotifyHolder",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -24, 1, -48),
-		Size = UDim2.new(0, 300, 1, -100),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 68),
+		Size = UDim2.new(0, 310, 1, -84),
 		BackgroundTransparency = 1,
+		ClipsDescendants = false,
 		ZIndex = 95
 	}, {
 		newInst("UIListLayout", nil, {
 			HorizontalAlignment = Enum.HorizontalAlignment.Right,
-			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, 8)
-		}),
-		newInst("UIPadding", nil, {
-			PaddingBottom = UDim.new(0, 16)
 		})
 	})
 
@@ -201,25 +197,25 @@ local function dismissToast(toast, instant)
 		toast.BarTween = nil
 	end
 
-	local container = toast.Container
 	local main = toast.Main
-	if container and container.Parent then
+	if main and main.Parent then
 		if instant then
-			container:Destroy()
+			main:Destroy()
 			return
 		end
 
-		playTween(container, { Size = UDim2.new(1, 0, 0, -8) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		if main then
-			playTween(main, { Position = UDim2.new(2, 0, 1, 0) }, 0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		end
+		playTween(main, {
+			Position = UDim2.new(1.25, 0, 0, 0),
+			BackgroundTransparency = 1
+		}, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+
 		if type(toast.FadeOut) == "function" then
 			toast.FadeOut()
 		end
 
-		task.delay(0.38, function()
-			if container and container.Parent then
-				container:Destroy()
+		task.delay(0.26, function()
+			if main and main.Parent then
+				main:Destroy()
 			end
 		end)
 	end
@@ -262,7 +258,7 @@ local function Notify(Configs, winState)
 
 	local titleText = hyperStr(Configs[1] or Configs.Title or "Nutriex Hub")
 	local bodyText = hyperStr(Configs[2] or Configs.Content or Configs.Text or Configs.Desc or "")
-	local duration = tonumber(Configs.Duration or Configs.Time) or 5
+	local duration = tonumber(Configs.Duration or Configs.Time) or 4
 	if duration < 0 then duration = 0 end
 	local canClose = Configs.CanClose ~= false
 
@@ -282,24 +278,14 @@ local function Notify(Configs, winState)
 		Paused = false
 	}
 
-	local container = newInst("Frame", holder, {
-		Name = "NotifyContainer",
-		LayoutOrder = toast.Order,
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		Size = UDim2.new(1, 0, 0, 0),
-		ZIndex = 96
-	})
-	toast.Container = container
-
-	local main = newInst("Frame", container, {
+	local main = newInst("Frame", holder, {
 		Name = "NotifyMain",
+		LayoutOrder = toast.Order,
 		Size = UDim2.new(1, 0, 0, 0),
-		Position = UDim2.new(2, 0, 1, 0),
-		AnchorPoint = Vector2.new(0, 1),
 		AutomaticSize = Enum.AutomaticSize.Y,
+		Position = UDim2.new(1.25, 0, 0, 0),
 		BackgroundColor3 = FIXED_THEME.Surface,
-		BackgroundTransparency = FIXED_THEME.BackgroundTransparency,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 97
@@ -307,72 +293,22 @@ local function Notify(Configs, winState)
 	toast.Main = main
 
 	addCorner(main, FIXED_THEME.CornerRadius)
-	newInst("UIGradient", main, {
-		Color = ColorSequence.new(FIXED_THEME.SurfaceGradA, FIXED_THEME.SurfaceGradB),
-		Rotation = 135
-	})
 	local stroke = addStroke(main, {
 		Color = FIXED_THEME.Stroke,
-		Transparency = FIXED_THEME.StrokeTransparency,
-		Thickness = 1.15
+		Transparency = 1,
+		Thickness = 1.1
 	})
 
-	-- Máscara de duração no estilo Wind (sem barra colorida lateral)
-	local durationMask = newInst("Frame", main, {
-		Name = "DurationMask",
-		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(0, 0),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		ZIndex = 98
-	})
-	local durationFill = newInst("Frame", durationMask, {
-		Name = "DurationFill",
-		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(0, 0),
-		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
-		BackgroundTransparency = 0.45,
-		BorderSizePixel = 0,
-		ZIndex = 98
-	})
-
-	local padding = 14
-	local contentFrame = newInst("Frame", main, {
-		Name = "Content",
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		ZIndex = 100
-	}, {
-		newInst("UIPadding", nil, {
-			PaddingTop = UDim.new(0, padding),
-			PaddingBottom = UDim.new(0, padding),
-			PaddingLeft = UDim.new(0, padding),
-			PaddingRight = UDim.new(0, padding)
-		}),
-		newInst("UIListLayout", nil, {
-			FillDirection = Enum.FillDirection.Horizontal,
-			VerticalAlignment = Enum.VerticalAlignment.Top,
-			Padding = UDim.new(0, 10),
-			SortOrder = Enum.SortOrder.LayoutOrder
-		})
-	})
-
-	local iconBadge = newInst("Frame", contentFrame, {
+	local iconBadge = newInst("Frame", main, {
 		Name = "IconBadge",
-		Size = UDim2.fromOffset(26, 26),
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.fromOffset(12, 12),
 		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
-		BackgroundTransparency = 0.25,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		LayoutOrder = 1,
-		ZIndex = 101
+		ZIndex = 99
 	})
 	addCorner(iconBadge, 8)
-	addStroke(iconBadge, {
-		Color = FIXED_THEME.Stroke,
-		Transparency = 0.55,
-		Thickness = 1
-	})
 
 	local iconLabel = newInst("ImageLabel", iconBadge, {
 		Name = "Icon",
@@ -382,20 +318,50 @@ local function Notify(Configs, winState)
 		BackgroundTransparency = 1,
 		Image = iconAsset,
 		ImageColor3 = accentColor,
-		ZIndex = 102
+		ImageTransparency = 1,
+		ZIndex = 100
 	})
 
-	local textStack = newInst("Frame", contentFrame, {
+	local closeBtn = nil
+	if canClose then
+		closeBtn = newInst("ImageButton", main, {
+			Name = "Close",
+			Size = UDim2.fromOffset(18, 18),
+			Position = UDim2.new(1, -12, 0, 12),
+			AnchorPoint = Vector2.new(1, 0),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Image = "rbxassetid://10747384394",
+			ImageTransparency = 1,
+			ImageColor3 = FIXED_THEME.SubText,
+			ZIndex = 101
+		})
+		closeBtn.MouseEnter:Connect(function()
+			playTween(closeBtn, { ImageTransparency = 0, ImageColor3 = Color3.fromRGB(255, 92, 92) }, 0.12)
+		end)
+		closeBtn.MouseLeave:Connect(function()
+			playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = FIXED_THEME.SubText }, 0.12)
+		end)
+		closeBtn.Activated:Connect(function()
+			dismissToast(toast)
+		end)
+	end
+
+	local rightPad = canClose and 86 or 60
+	local textStack = newInst("Frame", main, {
 		Name = "TextStack",
-		Size = UDim2.new(1, -(26 + 10 + (canClose and 26 or 0)), 0, 0),
+		Position = UDim2.fromOffset(48, 12),
+		Size = UDim2.new(1, -rightPad, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 2,
-		ZIndex = 101
+		ZIndex = 99
 	}, {
 		newInst("UIListLayout", nil, {
-			Padding = UDim.new(0, 4),
+			Padding = UDim.new(0, 3),
 			SortOrder = Enum.SortOrder.LayoutOrder
+		}),
+		newInst("UIPadding", nil, {
+			PaddingBottom = UDim.new(0, actionText and 14 or 16)
 		})
 	})
 
@@ -406,12 +372,13 @@ local function Notify(Configs, winState)
 		BackgroundTransparency = 1,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextSize = 14,
+		TextSize = 13.5,
 		Font = Enum.Font.GothamBold,
 		TextColor3 = FIXED_THEME.Text,
+		TextTransparency = 1,
 		Text = titleText,
 		LayoutOrder = 1,
-		ZIndex = 102
+		ZIndex = 100
 	})
 
 	local bodyLabel = nil
@@ -426,85 +393,67 @@ local function Notify(Configs, winState)
 			TextSize = 12,
 			Font = Enum.Font.Gotham,
 			TextColor3 = FIXED_THEME.SubText,
+			TextTransparency = 1,
 			Text = bodyText,
 			LayoutOrder = 2,
-			ZIndex = 102
+			ZIndex = 100
 		})
 	end
 
-	local actionBtn, actionStroke = nil, nil
+	local actionBtn = nil
 	if actionText and type(actionCallback) == "function" then
 		actionBtn = newInst("TextButton", textStack, {
 			Name = "Action",
-			Size = UDim2.new(1, 0, 0, 26),
+			Size = UDim2.new(1, 0, 0, 24),
 			BackgroundColor3 = FIXED_THEME.SurfaceAlt,
-			BackgroundTransparency = 0.15,
+			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Font = Enum.Font.GothamMedium,
 			TextSize = 11.5,
 			TextColor3 = FIXED_THEME.Text,
+			TextTransparency = 1,
 			Text = hyperStr(actionText),
 			LayoutOrder = 3,
-			ZIndex = 102
+			ZIndex = 100
 		})
-		addCorner(actionBtn, 8)
-		actionStroke = addStroke(actionBtn, {
-			Color = FIXED_THEME.Stroke,
-			Transparency = 0.45,
-			Thickness = 1
-		})
+		addCorner(actionBtn, 7)
 		actionBtn.Activated:Connect(function()
 			task.spawn(actionCallback)
 			dismissToast(toast)
 		end)
 	end
 
-	local closeBtn = nil
-	if canClose then
-		closeBtn = newInst("ImageButton", contentFrame, {
-			Name = "Close",
-			Size = UDim2.fromOffset(18, 18),
-			BackgroundTransparency = 1,
-			AutoButtonColor = false,
-			Image = "rbxassetid://10747384394",
-			ImageTransparency = 0.35,
-			ImageColor3 = FIXED_THEME.SubText,
-			LayoutOrder = 3,
-			ZIndex = 102
-		})
-		local hitPad = newInst("TextButton", closeBtn, {
-			Size = UDim2.new(1, 8, 1, 8),
-			Position = UDim2.fromScale(0.5, 0.5),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundTransparency = 1,
-			Text = "",
-			ZIndex = 103
-		})
-		hitPad.MouseEnter:Connect(function()
-			playTween(closeBtn, { ImageTransparency = 0, ImageColor3 = FIXED_THEME.Text }, 0.12)
-		end)
-		hitPad.MouseLeave:Connect(function()
-			playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = FIXED_THEME.SubText }, 0.12)
-		end)
-		hitPad.Activated:Connect(function()
-			dismissToast(toast)
-		end)
-	end
+	local barTrack = newInst("Frame", main, {
+		Name = "ProgressTrack",
+		Size = UDim2.new(1, 0, 0, 2.5),
+		Position = UDim2.new(0, 0, 1, -2.5),
+		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 102
+	})
+	local barFill = newInst("Frame", barTrack, {
+		Name = "ProgressFill",
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromScale(0, 0),
+		BackgroundColor3 = accentColor,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 103
+	})
 
 	toast.FadeOut = function()
-		playTween(main, { BackgroundTransparency = 1 }, 0.22)
-		playTween(stroke, { Transparency = 1 }, 0.18)
-		playTween(durationFill, { BackgroundTransparency = 1 }, 0.18)
-		playTween(iconBadge, { BackgroundTransparency = 1 }, 0.18)
-		playTween(iconLabel, { ImageTransparency = 1 }, 0.18)
-		playTween(titleLabel, { TextTransparency = 1 }, 0.18)
-		if bodyLabel then playTween(bodyLabel, { TextTransparency = 1 }, 0.18) end
-		if closeBtn then playTween(closeBtn, { ImageTransparency = 1 }, 0.18) end
-		if actionBtn then
-			playTween(actionBtn, { BackgroundTransparency = 1, TextTransparency = 1 }, 0.18)
-		end
-		if actionStroke then playTween(actionStroke, { Transparency = 1 }, 0.18) end
+		playTween(stroke, { Transparency = 1 }, 0.16)
+		playTween(iconBadge, { BackgroundTransparency = 1 }, 0.16)
+		playTween(iconLabel, { ImageTransparency = 1 }, 0.16)
+		playTween(titleLabel, { TextTransparency = 1 }, 0.16)
+		if bodyLabel then playTween(bodyLabel, { TextTransparency = 1 }, 0.16) end
+		if closeBtn then playTween(closeBtn, { ImageTransparency = 1 }, 0.16) end
+		if actionBtn then playTween(actionBtn, { BackgroundTransparency = 1, TextTransparency = 1 }, 0.16) end
+		playTween(barTrack, { BackgroundTransparency = 1 }, 0.16)
+		playTween(barFill, { BackgroundTransparency = 1 }, 0.16)
 	end
 
 	local function applyType(newKind)
@@ -515,6 +464,7 @@ local function Notify(Configs, winState)
 		end
 		iconLabel.Image = iconAsset
 		iconLabel.ImageColor3 = accentColor
+		barFill.BackgroundColor3 = accentColor
 	end
 
 	local function startCountdown()
@@ -524,8 +474,8 @@ local function Notify(Configs, winState)
 		end
 		toast.LastTick = os.clock()
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		durationMask.Size = UDim2.fromScale(ratio, 1)
-		toast.BarTween = playTween(durationMask, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut)
+		barFill.Size = UDim2.fromScale(ratio, 1)
+		toast.BarTween = playTween(barFill, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
 
 		local token = (toast.TimerToken or 0) + 1
 		toast.TimerToken = token
@@ -547,7 +497,7 @@ local function Notify(Configs, winState)
 			toast.BarTween = nil
 		end
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		durationMask.Size = UDim2.fromScale(ratio, 1)
+		barFill.Size = UDim2.fromScale(ratio, 1)
 	end
 
 	local function resumeCountdown()
@@ -566,19 +516,25 @@ local function Notify(Configs, winState)
 	table.insert(activeToasts, toast)
 	enforceMaxVisible(MAX_VISIBLE)
 
-	task.spawn(function()
-		task.wait()
-		if not toast.Alive or not container.Parent then return end
-		local targetH = math.max(main.AbsoluteSize.Y, 54)
-		playTween(container, { Size = UDim2.new(1, 0, 0, targetH) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		playTween(main, { Position = UDim2.new(0, 0, 1, 0) }, 0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	playTween(main, {
+		Position = UDim2.fromScale(0, 0),
+		BackgroundTransparency = FIXED_THEME.BackgroundTransparency
+	}, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	playTween(stroke, { Transparency = FIXED_THEME.StrokeTransparency }, 0.2)
+	playTween(iconBadge, { BackgroundTransparency = 0.25 }, 0.2)
+	playTween(iconLabel, { ImageTransparency = 0 }, 0.2)
+	playTween(titleLabel, { TextTransparency = 0 }, 0.2)
+	if bodyLabel then playTween(bodyLabel, { TextTransparency = 0 }, 0.2) end
+	if closeBtn then playTween(closeBtn, { ImageTransparency = 0.35 }, 0.2) end
+	if actionBtn then playTween(actionBtn, { BackgroundTransparency = 0.12, TextTransparency = 0 }, 0.2) end
 
-		if duration > 0 then
-			startCountdown()
-		else
-			durationMask.Visible = false
-		end
-	end)
+	if duration > 0 then
+		playTween(barTrack, { BackgroundTransparency = 0.65 }, 0.2)
+		playTween(barFill, { BackgroundTransparency = 0 }, 0.2)
+		startCountdown()
+	else
+		barTrack.Visible = false
+	end
 
 	local api = {}
 	function api:Close() dismissToast(toast) end
