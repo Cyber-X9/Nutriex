@@ -254,6 +254,7 @@ local LOAD_ORDER = {
 	{ path = "Core/Themes.lua", optional = false },
 	{ path = "UI/Elements.lua", optional = false },
 	{ path = "UI/Tab.lua", optional = false },
+ { path = "UI/Dialog.lua", optional =   false },
 	{ path = "UI/Components/init.lua", optional = false },
 	{ path = "UI/Window.lua", optional = false },
 	{ path = "Modules/SettingsTab.lua", optional = true },
