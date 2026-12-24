@@ -755,7 +755,7 @@ function Library:MakeWindow(Configs)
 		return Dialog
 	end
 
-	local function attachNotifyApi(targetLibrary, targetWindow)
+		local function attachNotifyApi(targetLibrary, targetWindow)
 		if type(targetLibrary) ~= "table" then return end
 		if targetLibrary._NutriexNotifyAttached and not targetWindow then
 			return
@@ -766,15 +766,10 @@ function Library:MakeWindow(Configs)
 		local winRefresher = winState.RegisterThemeRefresher or registerThemeRefresher
 
 		local function resolveNotifyParent()
-			if winGui and winGui.Parent then
-				return winGui
-			end
-			if ctx.ScreenGui and ctx.ScreenGui.Parent then
-				return ctx.ScreenGui
-			end
 			local root = resolveScreenGuiRoot()
-			if not root then return nil end
-
+			if not root then
+				return (winGui and winGui.Parent and winGui) or ctx.ScreenGui
+			end
 			local existing = root:FindFirstChild("NutriexNotifyGui")
 			if existing and existing:IsA("ScreenGui") then
 				return existing
@@ -782,12 +777,13 @@ function Library:MakeWindow(Configs)
 			return Create("ScreenGui", root, {
 				Name = "NutriexNotifyGui",
 				ResetOnSpawn = false,
+				IgnoreGuiInset = true,
 				ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 				DisplayOrder = 999
 			})
 		end
 
-		local MAX_VISIBLE = 4
+		local MAX_VISIBLE = 3
 		local activeToasts = {}
 		local holderFrame = nil
 		local boundGui = nil
@@ -805,14 +801,14 @@ function Library:MakeWindow(Configs)
 			holderFrame = Create("Frame", parentGui, {
 				Name = "NutriexNotifyHolder",
 				AnchorPoint = Vector2.new(1, 1),
-				Position = UDim2.new(1, -14, 1, -14),
-				Size = UDim2.new(0, 290, 1, -28),
+				Position = UDim2.new(1, -12, 1, -12),
+				Size = UDim2.new(0, 268, 1, -24),
 				BackgroundTransparency = 1,
 				ZIndex = 95
 			})
 
 			Create("UIListLayout", holderFrame, {
-				Padding = UDim.new(0, 8),
+				Padding = UDim.new(0, 7),
 				FillDirection = Enum.FillDirection.Vertical,
 				HorizontalAlignment = Enum.HorizontalAlignment.Right,
 				VerticalAlignment = Enum.VerticalAlignment.Bottom,
@@ -836,6 +832,18 @@ function Library:MakeWindow(Configs)
 			error = "rbxassetid://10747384394"
 		}
 
+		local function playTween(inst, props, time, style, dir)
+			if not inst or not inst.Parent then return nil end
+			local info = TweenInfo.new(
+				time or 0.2,
+				style or Enum.EasingStyle.Quint,
+				dir or Enum.EasingDirection.Out
+			)
+			local tw = TweenService:Create(inst, info, props)
+			tw:Play()
+			return tw
+		end
+
 		local function dismissToast(toast)
 			if not toast or toast.Closing then return end
 			toast.Closing = true
@@ -846,16 +854,26 @@ function Library:MakeWindow(Configs)
 				table.remove(activeToasts, idx)
 			end
 
-			local card = toast.Card
+			if toast.BarTween then
+				pcall(function() toast.BarTween:Cancel() end)
+			end
+
+			local slot = toast.Slot
+			local inner = toast.Inner
 			local scale = toast.Scale
-			if card and card.Parent then
-				CreateTween({ card, "Position", UDim2.new(1, 320, 0, 0), 0.18 })
-				if scale then
-					CreateTween({ scale, "Scale", 0.94, 0.18 })
+			if slot and slot.Parent then
+				if inner then
+					playTween(inner, { Position = UDim2.fromOffset(300, 0) }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 				end
-				task.delay(0.2, function()
-					if card and card.Parent then
-						card:Destroy()
+				if scale then
+					playTween(scale, { Scale = 0.92 }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+				end
+				if toast.Canvas then
+					playTween(toast.Canvas, { GroupTransparency = 1 }, 0.18)
+				end
+				task.delay(0.22, function()
+					if slot and slot.Parent then
+						slot:Destroy()
 					end
 				end)
 			end
@@ -863,8 +881,7 @@ function Library:MakeWindow(Configs)
 
 		local function trimQueue()
 			while #activeToasts > MAX_VISIBLE do
-				local oldest = activeToasts[1]
-				dismissToast(oldest)
+				dismissToast(activeToasts[1])
 			end
 		end
 
@@ -896,81 +913,101 @@ function Library:MakeWindow(Configs)
 				Order = notifyOrder
 			}
 
-			local card = InsertTheme(Create("Frame", holder, {
-				Name = "NotifyCard",
+			local slot = Create("Frame", holder, {
+				Name = "NotifySlot",
 				LayoutOrder = toast.Order,
 				Size = UDim2.new(1, 0, 0, 0),
 				AutomaticSize = Enum.AutomaticSize.Y,
-				Position = UDim2.new(1, 320, 0, 0),
+				BackgroundTransparency = 1,
+				ZIndex = 96
+			})
+			toast.Slot = slot
+
+			local canUseCanvas = pcall(function() return Instance.new("CanvasGroup") end)
+			local inner = Create(canUseCanvas and "CanvasGroup" or "Frame", slot, {
+				Name = "NotifyInner",
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				Position = UDim2.fromOffset(300, 0),
 				BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(22, 22, 28)),
-				BackgroundTransparency = 0.08,
+				BackgroundTransparency = canUseCanvas and 0 or 0.08,
 				BorderSizePixel = 0,
 				ClipsDescendants = true,
-				ZIndex = 96
-			}), "Frame")
-			toast.Card = card
+				ZIndex = 97
+			})
+			if canUseCanvas then
+				inner.GroupTransparency = 1
+				toast.Canvas = inner
+			end
+			toast.Inner = inner
 
-			local cardScale = ensureHyperScale(card, 0.96)
-			toast.Scale = cardScale
+			local innerScale = ensureHyperScale(inner, 0.94)
+			toast.Scale = innerScale
 
-			Make("Corner", card, UDim.new(0, 10))
-			InsertTheme(Create("UIGradient", card, {
+			Make("Corner", inner, UDim.new(0, 9))
+			InsertTheme(Create("UIGradient", inner, {
 				Color = getThemeSequence("Color Hub 1", Color3.fromRGB(18, 18, 22)),
 				Rotation = 45
 			}), "Gradient")
 
-			local stroke = InsertTheme(Make("Stroke", card, {
+			local stroke = InsertTheme(Make("Stroke", inner, {
 				Color = getThemeColor3("Color Stroke", Color3.fromRGB(48, 52, 68)),
 				Transparency = 0.35,
 				Thickness = 1
 			}), "Stroke")
 
-			local accentBar = Create("Frame", card, {
+			local accentBar = Create("Frame", inner, {
 				Size = UDim2.new(0, 3, 1, 0),
 				Position = UDim2.new(0, 0, 0, 0),
 				BackgroundColor3 = accentResolver(),
 				BorderSizePixel = 0,
-				ZIndex = 97
+				ZIndex = 98
 			})
 
-			Create("UIPadding", card, {
-				PaddingTop = UDim.new(0, 10),
-				PaddingBottom = UDim.new(0, 10),
-				PaddingLeft = UDim.new(0, 12),
-				PaddingRight = UDim.new(0, 12)
-			})
-
-			local bodyStack = Create("Frame", card, {
+			local contentPad = Create("Frame", inner, {
 				Size = UDim2.new(1, 0, 0, 0),
 				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundTransparency = 1,
-				ZIndex = 97
+				ZIndex = 98
+			})
+			Create("UIPadding", contentPad, {
+				PaddingTop = UDim.new(0, 9),
+				PaddingBottom = UDim.new(0, 11),
+				PaddingLeft = UDim.new(0, 12),
+				PaddingRight = UDim.new(0, 10)
+			})
+
+			local bodyStack = Create("Frame", contentPad, {
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				ZIndex = 98
 			})
 			Create("UIListLayout", bodyStack, {
-				Padding = UDim.new(0, 5),
+				Padding = UDim.new(0, 4),
 				SortOrder = Enum.SortOrder.LayoutOrder
 			})
 
 			local topRow = Create("Frame", bodyStack, {
-				Size = UDim2.new(1, 0, 0, 18),
+				Size = UDim2.new(1, 0, 0, 16),
 				BackgroundTransparency = 1,
 				LayoutOrder = 1,
-				ZIndex = 98
+				ZIndex = 99
 			})
 
 			local icon = Create("ImageLabel", topRow, {
-				Size = UDim2.fromOffset(14, 14),
+				Size = UDim2.fromOffset(13, 13),
 				Position = UDim2.new(0, 0, 0.5, 0),
 				AnchorPoint = Vector2.new(0, 0.5),
 				BackgroundTransparency = 1,
 				Image = iconAsset,
 				ImageColor3 = accentResolver(),
-				ZIndex = 98
+				ZIndex = 99
 			})
 
 			local titleLabel = InsertTheme(Create("TextLabel", topRow, {
-				Size = UDim2.new(1, -40, 1, 0),
-				Position = UDim2.fromOffset(20, 0),
+				Size = UDim2.new(1, -34, 1, 0),
+				Position = UDim2.fromOffset(19, 0),
 				BackgroundTransparency = 1,
 				Font = Enum.Font.Ubuntu,
 				TextSize = 12,
@@ -978,7 +1015,7 @@ function Library:MakeWindow(Configs)
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
 				Text = titleText,
-				ZIndex = 98
+				ZIndex = 99
 			}), "Text")
 
 			local closeBtn = InsertTheme(Create("ImageButton", topRow, {
@@ -989,7 +1026,7 @@ function Library:MakeWindow(Configs)
 				AutoButtonColor = false,
 				Image = "rbxassetid://10747384394",
 				ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(165, 165, 180)),
-				ZIndex = 99
+				ZIndex = 100
 			}), "DarkText")
 
 			if bodyText ~= "" then
@@ -1004,13 +1041,13 @@ function Library:MakeWindow(Configs)
 					TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(185, 185, 198)),
 					Text = bodyText,
 					LayoutOrder = 2,
-					ZIndex = 98
+					ZIndex = 99
 				}), "DarkText")
 			end
 
 			if actionText and type(actionCallback) == "function" then
 				local actionBtn = InsertTheme(Create("TextButton", bodyStack, {
-					Size = UDim2.new(1, 0, 0, 24),
+					Size = UDim2.new(1, 0, 0, 22),
 					BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(32, 32, 40)),
 					BackgroundTransparency = 0.2,
 					BorderSizePixel = 0,
@@ -1020,7 +1057,7 @@ function Library:MakeWindow(Configs)
 					TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
 					Text = hyperStr(actionText),
 					LayoutOrder = 3,
-					ZIndex = 98
+					ZIndex = 99
 				}), "Frame")
 				Make("Corner", actionBtn, UDim.new(0, 6))
 				actionBtn.Activated:Connect(function()
@@ -1029,24 +1066,23 @@ function Library:MakeWindow(Configs)
 				end)
 			end
 
-			local progressBg = Create("Frame", card, {
+			local progressBg = Create("Frame", inner, {
 				Size = UDim2.new(1, 0, 0, 2),
-				Position = UDim2.new(0, 0, 1, 0),
-				AnchorPoint = Vector2.new(0, 1),
+				Position = UDim2.new(0, 0, 1, -2),
 				BackgroundColor3 = Color3.new(1, 1, 1),
 				BackgroundTransparency = 0.88,
 				BorderSizePixel = 0,
-				ZIndex = 98
+				ZIndex = 99
 			})
 			local progressFill = Create("Frame", progressBg, {
 				Size = UDim2.new(1, 0, 1, 0),
 				BackgroundColor3 = accentResolver(),
 				BorderSizePixel = 0,
-				ZIndex = 99
+				ZIndex = 100
 			})
 
 			winRefresher(function()
-				if not toast.Alive or not card or not card.Parent then return end
+				if not toast.Alive or not inner or not inner.Parent then return end
 				local c = accentResolver()
 				accentBar.BackgroundColor3 = c
 				icon.ImageColor3 = c
@@ -1061,14 +1097,14 @@ function Library:MakeWindow(Configs)
 			table.insert(activeToasts, toast)
 			trimQueue()
 
-			CreateTween({ card, "Position", UDim2.new(0, 0, 0, 0), 0.24 })
-			CreateTween({ cardScale, "Scale", 1, 0.24 })
+			playTween(inner, { Position = UDim2.fromOffset(0, 0) }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			playTween(innerScale, { Scale = 1 }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			if toast.Canvas then
+				playTween(toast.Canvas, { GroupTransparency = 0 }, 0.22)
+			end
 
 			if duration > 0 then
-				local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
-				local barTween = TweenService:Create(progressFill, tweenInfo, { Size = UDim2.new(0, 0, 1, 0) })
-				barTween:Play()
-
+				toast.BarTween = playTween(progressFill, { Size = UDim2.new(0, 0, 1, 0) }, duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
 				task.delay(duration, function()
 					if toast.Alive then
 						dismissToast(toast)
@@ -1094,8 +1130,6 @@ function Library:MakeWindow(Configs)
 			end
 		end
 	end
-
-	attachNotifyApi(Library, Window)
 
 	if type(ctx.OnWindowCreated) == "function" then
 		pcall(ctx.OnWindowCreated, Window, ctx)
