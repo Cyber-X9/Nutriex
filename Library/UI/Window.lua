@@ -27,21 +27,13 @@ local ConnectSave = Config.ConnectSave
 local SaveJson = Config.SaveJson
 local InsertTheme = Themes.InsertTheme or function(inst) return inst end
 
+local DialogModule = ctx.DialogModule
+
 local function hyperStr(val)
 	if type(GetStr) == "function" then
 		return GetStr(val)
 	end
 	return tostring(val or "")
-end
-
-local function ensureHyperScale(inst, defaultScale)
-	local scale = inst:FindFirstChildOfClass("UIScale")
-	if not scale then
-		scale = Instance.new("UIScale")
-		scale.Scale = defaultScale or 1
-		scale.Parent = inst
-	end
-	return scale
 end
 
 local function getCurrentTheme()
@@ -343,12 +335,32 @@ function Library:MakeWindow(Configs)
 	end
 
 	local function syncContainersPadding(barH)
-		local bottomPad = barH + 14
+		local bottomPad = math.max((barH or getDockHeight(CurrentTabStyle)) + 22, 66)
 		for _, Frame in ipairs(ContainerList) do
 			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
 				local pad = Frame:FindFirstChildOfClass("UIPadding")
-				if pad then
-					pad.PaddingBottom = UDim.new(0, bottomPad)
+				if not pad then
+					pad = Instance.new("UIPadding")
+					pad.Parent = Frame
+				end
+				pad.PaddingBottom = UDim.new(0, bottomPad)
+
+				local layout = Frame:FindFirstChildOfClass("UIListLayout")
+				if layout and layout.SortOrder == Enum.SortOrder.LayoutOrder then
+					local spacer = Frame:FindFirstChild("NutriexBottomSpacer")
+					if not spacer then
+						spacer = Instance.new("Frame")
+						spacer.Name = "NutriexBottomSpacer"
+						spacer.BackgroundTransparency = 1
+						spacer.BorderSizePixel = 0
+						spacer.Parent = Frame
+					end
+					spacer.LayoutOrder = 999999
+					spacer.Size = UDim2.new(1, 0, 0, math.max(bottomPad - 12, 24))
+				end
+
+				if layout and Frame.AutomaticCanvasSize == Enum.AutomaticSize.None then
+					Frame.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + bottomPad)
 				end
 			end
 		end
@@ -379,6 +391,17 @@ function Library:MakeWindow(Configs)
 		Containers.Size = UDim2.new(1, 0, 1, -(topH + barH + 6))
 
 		syncContainersPadding(barH)
+		for _, Frame in ipairs(ContainerList) do
+			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
+				local canvasH = (Frame.AutomaticCanvasSize == Enum.AutomaticSize.Y)
+					and Frame.AbsoluteCanvasSize.Y
+					or Frame.CanvasSize.Y.Offset
+				local maxY = math.max(0, canvasH - Frame.AbsoluteSize.Y)
+				if Frame.CanvasPosition.Y > maxY then
+					Frame.CanvasPosition = Vector2.new(Frame.CanvasPosition.X, maxY)
+				end
+			end
+		end
 		task.defer(syncDockAlignment)
 	end
 
@@ -457,6 +480,7 @@ function Library:MakeWindow(Configs)
 		GetContrastColor = getContrastColor,
 		UpdateLayout = UpdateLayout,
 		HyperStr = hyperStr,
+		Minimized = Minimized,
 	}
 
 	function Window:GetTabStyle()
@@ -580,6 +604,7 @@ function Library:MakeWindow(Configs)
 			Minimized = true
 		end
 
+		Window._State.Minimized = Minimized
 		WaitClick = false
 	end
 
@@ -634,124 +659,15 @@ function Library:MakeWindow(Configs)
 	end
 
 	function Window:Dialog(Configs)
-		if MainFrame:FindFirstChild("Dialog") then return end
-		if Minimized then Window:MinimizeBtn() end
-
-		local DTitle = Configs[1] or Configs.Title or "Dialog"
-		local DText = Configs[2] or Configs.Text or "This is a Dialog"
-		local DOptions = Configs[3] or Configs.Options or {}
-
-		local Screen = InsertTheme(Create("Frame", MainFrame, {
-			BackgroundTransparency = 1,
-			Active = true,
-			BackgroundColor3 = getThemeColor3("Color Stroke", Color3.fromRGB(0, 0, 0)),
-			Size = UDim2.new(1, 0, 1, 0),
-			Name = "Dialog",
-			ZIndex = 50
-		}), "Stroke")
-		if MainCorner then MainCorner:Clone().Parent = Screen end
-
-		local Frame = InsertTheme(Create("Frame", Screen, {
-			Active = true,
-			Size = UDim2.fromOffset(270, 165),
-			Position = UDim2.fromScale(0.5, 0.5),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(20, 20, 20)),
-			BorderSizePixel = 0,
-			ZIndex = 51
-		}), "Frame")
-		Make("Gradient", Frame, { Rotation = 270 })
-		Make("Corner", Frame, UDim.new(0, 10))
-		InsertTheme(Make("Stroke", Frame), "Stroke")
-
-		local DialogScale = ensureHyperScale(Frame, 0.85)
-
-		InsertTheme(Create("TextLabel", Frame, {
-			Font = Enum.Font.Ubuntu,
-			Size = UDim2.new(1, -30, 0, 22),
-			Text = DTitle,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(255, 255, 255)),
-			TextSize = 15,
-			Position = UDim2.fromOffset(15, 12),
-			BackgroundTransparency = 1,
-			ZIndex = 52
-		}), "Text")
-
-		InsertTheme(Create("TextLabel", Frame, {
-			Font = Enum.Font.Ubuntu,
-			Size = UDim2.new(1, -30, 0, 55),
-			Text = DText,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(180, 180, 180)),
-			TextSize = 12,
-			Position = UDim2.fromOffset(15, 38),
-			BackgroundTransparency = 1,
-			TextWrapped = true,
-			ZIndex = 52
-		}), "DarkText")
-
-		local ButtonsHolder = Create("Frame", Frame, {
-			Size = UDim2.new(1, -24, 0, 34),
-			Position = UDim2.new(0, 12, 1, -12),
-			AnchorPoint = Vector2.new(0, 1),
-			BackgroundTransparency = 1,
-			ZIndex = 52
-		})
-
-		Create("UIListLayout", ButtonsHolder, {
-			Padding = UDim.new(0, 8),
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center
-		})
-
-		CreateTween({ Screen, "BackgroundTransparency", 0.4, 0.15 })
-		CreateTween({ DialogScale, "Scale", 1, 0.15 })
-
-		local ButtonsList, Dialog = {}, {}
-
-		function Dialog:Button(BtnConfigs)
-			local Name = BtnConfigs[1] or BtnConfigs.Name or BtnConfigs.Title or "Confirm"
-			local Callback = BtnConfigs[2] or BtnConfigs.Callback or function() end
-
-			local Button = InsertTheme(Create("TextButton", ButtonsHolder, {
-				Text = Name,
-				Font = Enum.Font.Ubuntu,
-				TextSize = 12,
-				TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(255, 255, 255)),
-				BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(15, 15, 15)),
-				AutoButtonColor = true,
-				BorderSizePixel = 0,
-				ZIndex = 53
-			}), "Frame")
-			Make("Corner", Button, UDim.new(0, 6))
-			InsertTheme(Make("Stroke", Button), "Stroke")
-
-			table.insert(ButtonsList, Button)
-			local TotalButtons = #ButtonsList
-			for _, btn in ipairs(ButtonsList) do
-				btn.Size = UDim2.new(1 / TotalButtons, -(((TotalButtons - 1) * 8) / TotalButtons), 1, 0)
-			end
-
-			Button.Activated:Connect(function()
-				Dialog:Close()
-				task.spawn(Callback)
-			end)
+		local mod = DialogModule or ctx.DialogModule
+		if mod and type(mod.Open) == "function" then
+			return mod.Open(Window._State, Window, Configs)
 		end
+		return nil
+	end
 
-		function Dialog:Close()
-			CreateTween({ Screen, "BackgroundTransparency", 1, 0.12 })
-			CreateTween({ DialogScale, "Scale", 0.85, 0.12, true })
-			if Screen and Screen.Parent then Screen:Destroy() end
-		end
-
-		for _, btnData in ipairs(DOptions) do
-			Dialog:Button(btnData)
-		end
-
-		return Dialog
+	if DialogModule and type(DialogModule.Attach) == "function" then
+		DialogModule.Attach(Window)
 	end
 
 	if type(ctx.OnWindowCreated) == "function" then
