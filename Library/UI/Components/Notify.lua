@@ -203,8 +203,8 @@ local function ensureHolder(winState)
 	holderFrame = Create("Frame", parentGui, {
 		Name = "NutriexNotifyHolder",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -14, 1, -14),
-		Size = UDim2.new(0, 286, 1, -28),
+		Position = UDim2.new(1, -16, 1, -56),
+		Size = UDim2.new(0, 286, 1, -72),
 		BackgroundTransparency = 1,
 		ZIndex = 95
 	})
@@ -220,7 +220,17 @@ local function ensureHolder(winState)
 	return holderFrame
 end
 
-local function dismissToast(toast)
+local function countAliveToasts()
+	local n = 0
+	for _, t in ipairs(activeToasts) do
+		if t.Alive and not t.Closing then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function dismissToast(toast, instant)
 	if not toast or toast.Closing then return end
 	toast.Closing = true
 	toast.Alive = false
@@ -244,6 +254,10 @@ local function dismissToast(toast)
 	local inner = toast.Inner
 	local scale = toast.Scale
 	if slot and slot.Parent then
+		if instant then
+			slot:Destroy()
+			return
+		end
 		if inner then
 			playTween(inner, {
 				Position = UDim2.fromOffset(320, 0),
@@ -267,9 +281,19 @@ local function dismissToast(toast)
 	end
 end
 
-local function trimQueue()
-	while #activeToasts > MAX_VISIBLE do
-		dismissToast(activeToasts[1])
+local function enforceMaxVisible(targetMax)
+	local maxCount = targetMax or MAX_VISIBLE
+	-- Remove primeiro os que já estão fechando da lista viva
+	for i = #activeToasts, 1, -1 do
+		local t = activeToasts[i]
+		if not t or not t.Alive or t.Closing then
+			table.remove(activeToasts, i)
+		end
+	end
+	-- Dispensa os mais antigos até sobrar no máximo (targetMax)
+	while #activeToasts > maxCount do
+		local oldest = activeToasts[1]
+		dismissToast(oldest, #activeToasts > (maxCount + 2))
 	end
 end
 
@@ -281,6 +305,9 @@ local function Notify(Configs, winState)
 
 	local holder = ensureHolder(winState)
 	if not holder then return nil end
+
+	-- Garante espaço para a nova notificação mantendo no máximo MAX_VISIBLE na tela
+	enforceMaxVisible(MAX_VISIBLE - 1)
 
 	local titleText = hyperStr(Configs[1] or Configs.Title or "Nutriex Hub")
 	local bodyText = hyperStr(Configs[2] or Configs.Content or Configs.Text or Configs.Desc or "")
@@ -309,6 +336,7 @@ local function Notify(Configs, winState)
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
+		ClipsDescendants = true,
 		ZIndex = 96
 	})
 	toast.Slot = slot
@@ -323,12 +351,12 @@ local function Notify(Configs, winState)
 		BackgroundColor3 = surfaceColor,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ClipsDescendants = true,
+		ClipsDescendants = false,
 		ZIndex = 97
 	})
 	toast.Inner = inner
 
-	local innerScale = ensureScale(inner, 0.94)
+	local innerScale = ensureScale(inner, 1)
 	toast.Scale = innerScale
 
 	Make("Corner", inner, UDim.new(0, 11))
@@ -496,15 +524,15 @@ local function Notify(Configs, winState)
 	end
 
 	local progressBg = Create("Frame", inner, {
-		Size = UDim2.new(1, 0, 0, 2.5),
-		Position = UDim2.new(0, 0, 1, -2.5),
+		Size = UDim2.new(1, 0, 0, 2),
+		Position = UDim2.new(0, 0, 1, -2),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 99
 	})
 	local progressFill = Create("Frame", progressBg, {
-		Size = UDim2.new(1, 0, 1, 0),
+		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = accentResolver(),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -568,8 +596,8 @@ local function Notify(Configs, winState)
 		end
 		toast.LastTick = os.clock()
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		progressFill.Size = UDim2.new(ratio, 0, 1, 0)
-		toast.BarTween = playTween(progressFill, { Size = UDim2.new(0, 0, 1, 0) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
+		progressFill.Size = UDim2.fromScale(ratio, 1)
+		toast.BarTween = playTween(progressFill, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
 
 		local token = (toast.TimerToken or 0) + 1
 		toast.TimerToken = token
@@ -591,7 +619,7 @@ local function Notify(Configs, winState)
 			toast.BarTween = nil
 		end
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		progressFill.Size = UDim2.new(ratio, 0, 1, 0)
+		progressFill.Size = UDim2.fromScale(ratio, 1)
 	end
 
 	local function resumeCountdown()
@@ -612,13 +640,12 @@ local function Notify(Configs, winState)
 	end)
 
 	table.insert(activeToasts, toast)
-	trimQueue()
+	enforceMaxVisible(MAX_VISIBLE)
 
 	playTween(inner, {
 		Position = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 0.08
-	}, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	playTween(innerScale, { Scale = 1 }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	}, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 	playTween(stroke, { Transparency = 0.35 }, 0.22)
 	playTween(accentBar, { BackgroundTransparency = 0 }, 0.22)
 	playTween(iconBadge, { BackgroundTransparency = 0.84 }, 0.22)
@@ -676,7 +703,8 @@ end
 local NotifyModule = {
 	Notify = function(cfg) return Notify(cfg, nil) end,
 	Attach = attach,
-	RefreshTheme = runRefreshers
+	RefreshTheme = runRefreshers,
+	GetActiveCount = countAliveToasts
 }
 
 ctx.Notify = NotifyModule.Notify
