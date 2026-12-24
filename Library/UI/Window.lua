@@ -758,6 +758,349 @@ function Library:MakeWindow(Configs)
 		pcall(ctx.OnWindowCreated, Window, ctx)
 	end
 
+local function attachNotifyApi(targetLibrary, targetWindow)
+	if type(targetLibrary) ~= "table" then return end
+	if targetLibrary._NutriexNotifyAttached and not targetWindow then
+		return
+	end
+
+	local winState = (type(targetWindow) == "table" and targetWindow._State) or {}
+	local ScreenGui = winState.ScreenGui
+	local registerThemeRefresher = winState.RegisterThemeRefresher or function() end
+
+	local function resolveNotifyParent()
+		if ScreenGui and ScreenGui.Parent then
+			return ScreenGui
+		end
+		if ctx.ScreenGui and ctx.ScreenGui.Parent then
+			return ctx.ScreenGui
+		end
+		local root = (Services.CoreGui)
+			or (Services.Players and Services.Players.LocalPlayer and Services.Players.LocalPlayer:FindFirstChildOfClass("PlayerGui"))
+		if not root then return nil end
+
+		local existing = root:FindFirstChild("NutriexNotifyGui")
+		if existing and existing:IsA("ScreenGui") then
+			return existing
+		end
+		return Create("ScreenGui", root, {
+			Name = "NutriexNotifyGui",
+			ResetOnSpawn = false,
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+			DisplayOrder = 999
+		})
+	end
+
+	local MAX_VISIBLE = 4
+	local activeToasts = {}
+	local holderFrame = nil
+	local holderLayout = nil
+	local boundGui = nil
+
+	local function ensureHolder()
+		local parentGui = resolveNotifyParent()
+		if not parentGui then return nil end
+
+		if holderFrame and holderFrame.Parent and boundGui == parentGui then
+			return holderFrame
+		end
+
+		boundGui = parentGui
+		holderFrame = Create("Frame", parentGui, {
+			Name = "NutriexNotifyHolder",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -14, 1, -14),
+			Size = UDim2.new(0, 290, 1, -28),
+			BackgroundTransparency = 1,
+			ZIndex = 95
+		})
+
+		holderLayout = Create("UIListLayout", holderFrame, {
+			Padding = UDim.new(0, 8),
+			FillDirection = Enum.FillDirection.Vertical,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			SortOrder = Enum.SortOrder.LayoutOrder
+		})
+
+		return holderFrame
+	end
+
+	local TYPE_COLORS = {
+		info = function() return getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242)) end,
+		success = function() return Color3.fromRGB(52, 199, 118) end,
+		warning = function() return Color3.fromRGB(245, 176, 48) end,
+		error = function() return Color3.fromRGB(235, 78, 86) end
+	}
+
+	local TYPE_ICONS = {
+		info = "rbxassetid://10723415903",
+		success = "rbxassetid://10709790644",
+		warning = "rbxassetid://10709752996",
+		error = "rbxassetid://10747384394"
+	}
+
+	local function dismissToast(toast)
+		if not toast or toast.Closing then return end
+		toast.Closing = true
+		toast.Alive = false
+
+		local idx = table.find(activeToasts, toast)
+		if idx then
+			table.remove(activeToasts, idx)
+		end
+
+		local card = toast.Card
+		local scale = toast.Scale
+		if card and card.Parent then
+			CreateTween({ card, "Position", UDim2.new(1, 320, 0, 0), 0.18 })
+			if scale then
+				CreateTween({ scale, "Scale", 0.94, 0.18 })
+			end
+			task.delay(0.2, function()
+				if card and card.Parent then
+					card:Destroy()
+				end
+			end)
+		end
+	end
+
+	local function trimQueue()
+		while #activeToasts > MAX_VISIBLE do
+			local oldest = activeToasts[1]
+			dismissToast(oldest)
+		end
+	end
+
+	local function Notify(Configs)
+		if type(Configs) == "string" then
+			Configs = { Content = Configs }
+		end
+		Configs = Configs or {}
+
+		local holder = ensureHolder()
+		if not holder then return nil end
+
+		local titleText = hyperStr(Configs[1] or Configs.Title or "Nutriex Hub")
+		local bodyText = hyperStr(Configs[2] or Configs.Content or Configs.Text or Configs.Desc or "")
+		local duration = tonumber(Configs.Duration or Configs.Time) or 3.5
+		if duration < 0 then duration = 0 end
+
+		local kind = string.lower(tostring(Configs.Type or Configs.Kind or "info"))
+		local accentResolver = TYPE_COLORS[kind] or TYPE_COLORS.info
+		local iconAsset = Configs.Icon or TYPE_ICONS[kind] or TYPE_ICONS.info
+
+		local actionText = Configs.ActionText or Configs.ButtonText
+		local actionCallback = Configs.Callback or Configs.OnAction
+
+		local toast = {
+			Closing = false,
+			Alive = true,
+			Order = (holder._Order or 0) + 1
+		}
+		holder._Order = toast.Order
+
+		local card = InsertTheme(Create("Frame", holder, {
+			Name = "NotifyCard",
+			LayoutOrder = toast.Order,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Position = UDim2.new(1, 320, 0, 0),
+			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(22, 22, 28)),
+			BackgroundTransparency = 0.08,
+			BorderSizePixel = 0,
+			ClipsDescendants = true,
+			ZIndex = 96
+		}), "Frame")
+		toast.Card = card
+
+		local cardScale = ensureHyperScale(card, 0.96)
+		toast.Scale = cardScale
+
+		Make("Corner", card, UDim.new(0, 10))
+		InsertTheme(Create("UIGradient", card, {
+			Color = getThemeSequence("Color Hub 1", Color3.fromRGB(18, 18, 22)),
+			Rotation = 45
+		}), "Gradient")
+
+		local stroke = InsertTheme(Make("Stroke", card, {
+			Color = getThemeColor3("Color Stroke", Color3.fromRGB(48, 52, 68)),
+			Transparency = 0.35,
+			Thickness = 1
+		}), "Stroke")
+
+		local accentBar = Create("Frame", card, {
+			Size = UDim2.new(0, 3, 1, 0),
+			Position = UDim2.new(0, 0, 0, 0),
+			BackgroundColor3 = accentResolver(),
+			BorderSizePixel = 0,
+			ZIndex = 97
+		})
+
+		Create("UIPadding", card, {
+			PaddingTop = UDim.new(0, 10),
+			PaddingBottom = UDim.new(0, 10),
+			PaddingLeft = UDim.new(0, 12),
+			PaddingRight = UDim.new(0, 12)
+		})
+
+		local bodyStack = Create("Frame", card, {
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			ZIndex = 97
+		})
+		Create("UIListLayout", bodyStack, {
+			Padding = UDim.new(0, 5),
+			SortOrder = Enum.SortOrder.LayoutOrder
+		})
+
+		local topRow = Create("Frame", bodyStack, {
+			Size = UDim2.new(1, 0, 0, 18),
+			BackgroundTransparency = 1,
+			LayoutOrder = 1,
+			ZIndex = 98
+		})
+
+		local icon = Create("ImageLabel", topRow, {
+			Size = UDim2.fromOffset(14, 14),
+			Position = UDim2.new(0, 0, 0.5, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundTransparency = 1,
+			Image = iconAsset,
+			ImageColor3 = accentResolver(),
+			ZIndex = 98
+		})
+
+		local titleLabel = InsertTheme(Create("TextLabel", topRow, {
+			Size = UDim2.new(1, -40, 1, 0),
+			Position = UDim2.fromOffset(20, 0),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.Ubuntu,
+			TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
+			Text = titleText,
+			ZIndex = 98
+		}), "Text")
+
+		local closeBtn = InsertTheme(Create("ImageButton", topRow, {
+			Size = UDim2.fromOffset(14, 14),
+			Position = UDim2.new(1, 0, 0.5, 0),
+			AnchorPoint = Vector2.new(1, 0.5),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Image = "rbxassetid://10747384394",
+			ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(165, 165, 180)),
+			ZIndex = 99
+		}), "DarkText")
+
+		if bodyText ~= "" then
+			InsertTheme(Create("TextLabel", bodyStack, {
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Font = Enum.Font.Ubuntu,
+				TextSize = 11,
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(185, 185, 198)),
+				Text = bodyText,
+				LayoutOrder = 2,
+				ZIndex = 98
+			}), "DarkText")
+		end
+
+		if actionText and type(actionCallback) == "function" then
+			local actionBtn = InsertTheme(Create("TextButton", bodyStack, {
+				Size = UDim2.new(1, 0, 0, 24),
+				BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(32, 32, 40)),
+				BackgroundTransparency = 0.2,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Font = Enum.Font.Ubuntu,
+				TextSize = 11,
+				TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
+				Text = hyperStr(actionText),
+				LayoutOrder = 3,
+				ZIndex = 98
+			}), "Frame")
+			Make("Corner", actionBtn, UDim.new(0, 6))
+			actionBtn.Activated:Connect(function()
+				task.spawn(actionCallback)
+				dismissToast(toast)
+			end)
+		end
+
+		local progressBg = Create("Frame", card, {
+			Size = UDim2.new(1, 0, 0, 2),
+			Position = UDim2.new(0, 0, 1, 0),
+			AnchorPoint = Vector2.new(0, 1),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 0.88,
+			BorderSizePixel = 0,
+			ZIndex = 98
+		})
+		local progressFill = Create("Frame", progressBg, {
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundColor3 = accentResolver(),
+			BorderSizePixel = 0,
+			ZIndex = 99
+		})
+
+		registerThemeRefresher(function()
+			if not toast.Alive or not card or not card.Parent then return end
+			local c = accentResolver()
+			accentBar.BackgroundColor3 = c
+			icon.ImageColor3 = c
+			progressFill.BackgroundColor3 = c
+			stroke.Color = getThemeColor3("Color Stroke", Color3.fromRGB(48, 52, 68))
+		end)
+
+		closeBtn.Activated:Connect(function()
+			dismissToast(toast)
+		end)
+
+		table.insert(activeToasts, toast)
+		trimQueue()
+
+		CreateTween({ card, "Position", UDim2.new(0, 0, 0, 0), 0.24 })
+		CreateTween({ cardScale, "Scale", 1, 0.24 })
+
+		if duration > 0 then
+			local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
+			local barTween = TweenService:Create(progressFill, tweenInfo, { Size = UDim2.new(0, 0, 1, 0) })
+			barTween:Play()
+
+			task.delay(duration, function()
+				if toast.Alive then
+					dismissToast(toast)
+				end
+			end)
+		else
+			progressBg.Visible = false
+		end
+
+		local api = {}
+		function api:Close() dismissToast(toast) end
+		function api:SetTitle(v) titleLabel.Text = hyperStr(v) end
+		return api
+	end
+
+	targetLibrary.Notify = Notify
+	ctx.Notify = Notify
+	targetLibrary._NutriexNotifyAttached = true
+
+	if type(targetWindow) == "table" then
+		targetWindow.Notify = function(_, cfg)
+			return Notify(cfg)
+		end
+	end
+end
+
+attachNotifyApi(Library, Window)
+
 	return Window
 end
 
