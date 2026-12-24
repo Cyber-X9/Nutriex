@@ -158,9 +158,20 @@ local function attachTabApi(Window)
 			SortOrder = Enum.SortOrder.LayoutOrder
 		})
 
-		local Container = InsertTheme(Create("ScrollingFrame", {
-			Size = UDim2.new(1, 0, 1, 0),
-			Position = UDim2.new(0, 0, 0, 0),
+		local safeName = TName:gsub("[%s%W]+", "_")
+
+		local FadeHolder = Create("CanvasGroup", {
+			Size = UDim2.fromScale(1, 1),
+			Position = UDim2.fromOffset(0, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			GroupTransparency = isFirst and 0 or 1,
+			Name = ("TabFade_%s"):format(safeName)
+		})
+
+		local Container = InsertTheme(Create("ScrollingFrame", FadeHolder, {
+			Size = UDim2.fromScale(1, 1),
+			Position = UDim2.fromOffset(0, 0),
 			ScrollBarThickness = 2,
 			ScrollingEnabled = true,
 			ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
@@ -172,7 +183,7 @@ local function attachTabApi(Window)
 			ClipsDescendants = true,
 			BorderSizePixel = 0,
 			CanvasSize = UDim2.new(0, 0, 0, 0),
-			Name = ("Container_%s"):format(TName:gsub("[%s%W]+", "_"))
+			Name = ("Container_%s"):format(safeName)
 		}, {
 			TabPadding,
 			TabLayout
@@ -219,7 +230,7 @@ local function attachTabApi(Window)
 
 		table.insert(ContainerList, Container)
 		if isFirst then
-			Container.Parent = Containers
+			FadeHolder.Parent = Containers
 			task.defer(refreshCanvasSize)
 		end
 
@@ -227,9 +238,11 @@ local function attachTabApi(Window)
 			Enabled = isFirst,
 			Name = TName,
 			Cont = Container,
+			Holder = FadeHolder,
 			RefreshCanvas = refreshCanvasSize,
 			_State = {
 				Container = Container,
+				FadeHolder = FadeHolder,
 				RefreshCanvas = refreshCanvasSize,
 			}
 		}
@@ -334,17 +347,11 @@ local function attachTabApi(Window)
 			if destroyed then return end
 			local now = os.clock()
 			if now - LastSwitch < 0.08 then return end
-			if Container.Parent == Containers and Tab.Enabled then return end
+			if FadeHolder.Parent == Containers and Tab.Enabled and FadeHolder.GroupTransparency <= 0.05 then return end
 			LastSwitch = now
 
 			SwitchToken += 1
 			local currentToken = SwitchToken
-
-			for _, frame in ipairs(ContainerList) do
-				if frame:IsA("ScrollingFrame") and frame ~= Container then
-					frame.Parent = nil
-				end
-			end
 
 			for _, tabData in ipairs(Library.Tabs) do
 				if tabData.Cont ~= Container and tabData.func and type(tabData.func.Disable) == "function" then
@@ -353,13 +360,14 @@ local function attachTabApi(Window)
 			end
 
 			Tab.Enabled = true
-			Container.Parent = Containers
+			FadeHolder.Parent = Containers
 			Container.CanvasPosition = Vector2.new(0, 0)
-			Container.Position = UDim2.new(0, 0, 0, 8)
-			Container.Size = UDim2.new(1, 0, 1, 0)
+			FadeHolder.GroupTransparency = 1
+			FadeHolder.Position = UDim2.fromOffset(0, 8)
 
 			applyTabVisual(true, false)
-			CreateTween({ Container, "Position", UDim2.new(0, 0, 0, 0), 0.22 })
+			CreateTween({ FadeHolder, "GroupTransparency", 0, 0.20 })
+			CreateTween({ FadeHolder, "Position", UDim2.fromOffset(0, 0), 0.22 })
 
 			task.defer(refreshCanvasSize)
 			pulseCanvasRefresh(currentToken)
@@ -393,9 +401,16 @@ local function attachTabApi(Window)
 			SwitchToken += 1
 			local currentToken = SwitchToken
 			applyTabVisual(false, false)
+
+			if FadeHolder.Parent == Containers then
+				CreateTween({ FadeHolder, "GroupTransparency", 1, 0.14 })
+				CreateTween({ FadeHolder, "Position", UDim2.fromOffset(0, -4), 0.14 })
+			end
+
 			task.delay(0.16, function()
-				if not destroyed and currentToken == SwitchToken and not self.Enabled and Container.Parent ~= Containers then
-					Container.Parent = nil
+				if not destroyed and currentToken == SwitchToken and not self.Enabled and FadeHolder.Parent == Containers then
+					FadeHolder.Parent = nil
+					FadeHolder.Position = UDim2.fromOffset(0, 0)
 				end
 			end)
 		end
@@ -408,7 +423,9 @@ local function attachTabApi(Window)
 			if type(newTitle) == "string" then
 				TName = newTitle
 				LabelTitle.Text = TName
-				Container.Name = ("Container_%s"):format(TName:gsub("[%s%W]+", "_"))
+				local updatedName = TName:gsub("[%s%W]+", "_")
+				Container.Name = ("Container_%s"):format(updatedName)
+				FadeHolder.Name = ("TabFade_%s"):format(updatedName)
 			end
 		end
 
@@ -419,9 +436,12 @@ local function attachTabApi(Window)
 				TabSelect.Visible = bool
 			end
 			if type(Funcs.ToggleParent) == "function" then
-				Funcs:ToggleParent(Container, bool, Containers)
+				Funcs:ToggleParent(FadeHolder, bool, Containers)
 			elseif not bool then
-				Container.Parent = nil
+				FadeHolder.Parent = nil
+			else
+				FadeHolder.Parent = Containers
+				FadeHolder.GroupTransparency = 0
 			end
 			if bool then
 				task.defer(refreshCanvasSize)
@@ -449,7 +469,7 @@ local function attachTabApi(Window)
 				if entry.TabSelect == TabSelect then table.remove(TabEntries, i) break end
 			end
 			TabSelect:Destroy()
-			Container:Destroy()
+			FadeHolder:Destroy()
 		end
 
 		if type(ctx.OnTabCreated) == "function" then
