@@ -101,10 +101,26 @@ local function genUiId(len)
 	return "NutriexUI_" .. tostring(math.random(100000, 999999))
 end
 
+local function addSoftShadow(parent, transparency, spread)
+	return Create("ImageLabel", parent, {
+		Name = "Shadow",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.54),
+		Size = UDim2.new(1, spread or 24, 1, spread or 24),
+		BackgroundTransparency = 1,
+		Image = "rbxassetid://6015897843",
+		ImageColor3 = Color3.fromRGB(0, 0, 0),
+		ImageTransparency = transparency or 0.52,
+		ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = Rect.new(49, 49, 499, 499),
+		ZIndex = 0
+	})
+end
+
 function Library:MakeWindow(Configs)
 	Configs = Configs or {}
-	local WTitle = Configs[1] or Configs.Name or Configs.Title or "Nutriex Hub"
-	local WMiniText = Configs[2] or Configs.SubTitle or ""
+	local WTitle = hyperStr(Configs[1] or Configs.Name or Configs.Title or "Nutriex Hub")
+	local WMiniText = hyperStr(Configs[2] or Configs.SubTitle or "")
 
 	Settings.ScriptFile = Configs[3] or Configs.SaveFolder or false
 
@@ -128,8 +144,8 @@ function Library:MakeWindow(Configs)
 	LoadFile()
 
 	local SaveData = Library.Save or {}
-	local UISizeX = math.clamp((SaveData.UISize and SaveData.UISize[1]) or 441, 430, 1000)
-	local UISizeY = math.clamp((SaveData.UISize and SaveData.UISize[2]) or 275, 200, 500)
+	local UISizeX = math.clamp((SaveData.UISize and SaveData.UISize[1]) or 452, 430, 1000)
+	local UISizeY = math.clamp((SaveData.UISize and SaveData.UISize[2]) or 286, 200, 500)
 
 	local camera = workspace.CurrentCamera
 	local viewportSize = (camera and camera.ViewportSize) or Vector2.new(1280, 720)
@@ -169,7 +185,7 @@ function Library:MakeWindow(Configs)
 	local CurrentTabStyle = ValidTabStyles[SaveData.TabStyle] and SaveData.TabStyle or "Dock Moblie"
 
 	local function getDockHeight(style)
-		return (style == "Dock PC + Text") and 46 or 44
+		return (style == "Dock PC + Text") and 48 or 44
 	end
 
 	local function getContrastColor(themeColor, fallbackText)
@@ -180,72 +196,133 @@ function Library:MakeWindow(Configs)
 		return (lum > 0.65) and Color3.fromRGB(20, 22, 28) or Color3.new(1, 1, 1)
 	end
 
-	local hub1 = getThemeValue("Color Hub 1", Color3.fromRGB(15, 15, 15))
+	local hub1 = getThemeValue("Color Hub 1", Color3.fromRGB(15, 15, 18))
 	local MainBgColor = typeof(hub1) == "Color3" and hub1 or Color3.fromRGB(255, 255, 255)
 
 	local MainFrame = InsertTheme(Create("ImageButton", ScreenGui, {
 		Size = UDim2.fromOffset(UISizeX, UISizeY),
 		Position = UDim2.new(0.5, -UISizeX / 2, 0.5, -UISizeY / 2),
-		BackgroundTransparency = (SaveData.Opacity or 5) / 100,
+		BackgroundTransparency = math.clamp((SaveData.Opacity or 6) / 100, 0, 0.35),
 		BackgroundColor3 = MainBgColor,
-		ClipsDescendants = true,
+		ClipsDescendants = false,
 		Name = "Hub",
 		AutoButtonColor = false
 	}), "Main")
 
-	InsertTheme(Create("UIGradient", MainFrame, {
-		Color = getThemeSequence("Color Hub 1", Color3.fromRGB(15, 15, 15)),
-		Rotation = 45
+	addSoftShadow(MainFrame, 0.48, 26)
+
+	local SurfaceClip = Create("Frame", MainFrame, {
+		Name = "SurfaceClip",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		ZIndex = 1
+	})
+
+	InsertTheme(Create("UIGradient", SurfaceClip, {
+		Color = getThemeSequence("Color Hub 1", Color3.fromRGB(16, 16, 22)),
+		Rotation = 135
 	}), "Gradient")
 
 	local MainCorner = Make("Corner", MainFrame)
 	if MainCorner and MainCorner:IsA("UICorner") then
-		MainCorner.CornerRadius = UDim.new(0, 10)
+		MainCorner.CornerRadius = UDim.new(0, 14)
 	end
+	local SurfaceCorner = MainCorner and MainCorner:Clone()
+	if SurfaceCorner then SurfaceCorner.Parent = SurfaceClip end
 
-	InsertTheme(Make("Stroke", MainFrame, {
-		Color = getThemeColor3("Color Stroke", Color3.fromRGB(35, 35, 35)),
-		Transparency = 0.4
+	local MainStroke = InsertTheme(Make("Stroke", MainFrame, {
+		Color = getThemeColor3("Color Stroke", Color3.fromRGB(52, 56, 74)),
+		Transparency = 0.35,
+		Thickness = 1.15
 	}), "Stroke")
 
 	MakeDrag(MainFrame)
 
-	local Components = Create("Folder", MainFrame, { Name = "Components" })
+	local Components = Create("Folder", SurfaceClip, { Name = "Components" })
 	local DropdownHolder = Create("Folder", ScreenGui, { Name = "Dropdown" })
 
+	local TOP_BAR_HEIGHT = 36
+
 	local TopBar = Create("Frame", Components, {
-		Size = UDim2.new(1, 0, 0, 30),
+		Size = UDim2.new(1, 0, 0, TOP_BAR_HEIGHT),
 		BackgroundTransparency = 1,
+		ZIndex = 12,
 		Name = "Top Bar"
 	})
 
+	local AccentDot = InsertTheme(Create("Frame", TopBar, {
+		Size = UDim2.fromOffset(7, 7),
+		Position = UDim2.new(0, 14, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242)),
+		BorderSizePixel = 0,
+		ZIndex = 13
+	}), "Theme")
+	Make("Corner", AccentDot, UDim.new(1, 0))
+
 	local Title = InsertTheme(Create("TextLabel", TopBar, {
-		Position = UDim2.new(0, 15, 0.5, 0),
+		Position = UDim2.new(0, 27, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		AutomaticSize = Enum.AutomaticSize.XY,
 		Text = WTitle,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextSize = 13,
-		TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
+		TextSize = 13.5,
+		TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)),
 		BackgroundTransparency = 1,
-		Font = Enum.Font.Ubuntu,
+		Font = Enum.Font.GothamBold,
+		ZIndex = 13,
 		Name = "Title"
 	}), "Text")
 
-	local SubTitle = InsertTheme(Create("TextLabel", Title, {
-		Size = UDim2.fromScale(0, 1),
+	local SubBadge = InsertTheme(Create("Frame", TopBar, {
+		Visible = WMiniText ~= "",
 		AutomaticSize = Enum.AutomaticSize.X,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(1, 6, 0.85, 0),
+		Size = UDim2.fromOffset(0, 18),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(32, 34, 44)),
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		ZIndex = 13,
+		Name = "SubBadge"
+	}), "Frame")
+	Make("Corner", SubBadge, UDim.new(1, 0))
+	Create("UIPadding", SubBadge, {
+		PaddingLeft = UDim.new(0, 7),
+		PaddingRight = UDim.new(0, 7)
+	})
+
+	local SubTitle = InsertTheme(Create("TextLabel", SubBadge, {
+		AutomaticSize = Enum.AutomaticSize.XY,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Text = WMiniText,
-		TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(130, 130, 130)),
+		TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(165, 170, 190)),
 		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Bottom,
-		TextSize = 9,
-		Font = Enum.Font.Ubuntu,
+		TextSize = 9.5,
+		Font = Enum.Font.GothamMedium,
+		ZIndex = 14,
 		Name = "SubTitle"
 	}), "DarkText")
+
+	local function syncTitleBadge()
+		if not SubBadge.Visible then return end
+		SubBadge.Position = UDim2.new(0, Title.Position.X.Offset + Title.AbsoluteSize.X + 8, 0.5, 0)
+	end
+	Title:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTitleBadge)
+	task.defer(syncTitleBadge)
+
+	local TopDivider = InsertTheme(Create("Frame", TopBar, {
+		Size = UDim2.new(1, -24, 0, 1),
+		Position = UDim2.new(0.5, 0, 1, -1),
+		AnchorPoint = Vector2.new(0.5, 1),
+		BackgroundColor3 = getThemeColor3("Color Stroke", Color3.fromRGB(52, 56, 74)),
+		BackgroundTransparency = 0.65,
+		BorderSizePixel = 0,
+		ZIndex = 12,
+		Name = "Divider"
+	}), "Stroke")
 
 	local TabScrollPadding = Create("UIPadding", {
 		PaddingLeft = UDim.new(0, 10),
@@ -258,27 +335,27 @@ function Library:MakeWindow(Configs)
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 8),
+		Padding = UDim.new(0, 7),
 		SortOrder = Enum.SortOrder.LayoutOrder
 	})
 
 	local dockHeight = getDockHeight(CurrentTabStyle)
 
 	local MainScroll = InsertTheme(Create("ScrollingFrame", Components, {
-		Size = UDim2.new(1, -16, 0, dockHeight - 8),
-		Position = UDim2.new(0.5, 0, 1, -4),
+		Size = UDim2.new(1, -20, 0, dockHeight - 8),
+		Position = UDim2.new(0.5, 0, 1, -8),
 		AnchorPoint = Vector2.new(0.5, 1),
 		ScrollBarThickness = 0,
-		BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(20, 20, 26)),
-		BackgroundTransparency = 0.25,
+		BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(22, 24, 32)),
+		BackgroundTransparency = 0.22,
 		ScrollBarImageTransparency = 0.3,
-		ScrollBarImageColor3 = getThemeColor3("Color Theme", Color3.fromRGB(255, 255, 255)),
+		ScrollBarImageColor3 = getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242)),
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.X,
 		ScrollingDirection = Enum.ScrollingDirection.X,
 		ClipsDescendants = true,
 		BorderSizePixel = 0,
-		ZIndex = 10,
+		ZIndex = 14,
 		Name = "Tab Scroll"
 	}, {
 		TabScrollPadding,
@@ -286,29 +363,48 @@ function Library:MakeWindow(Configs)
 	}), "ScrollBar")
 	Make("Corner", MainScroll, UDim.new(0, 14))
 	InsertTheme(Make("Stroke", MainScroll, {
-		Color = getThemeColor3("Color Stroke", Color3.fromRGB(45, 48, 62)),
-		Transparency = 0.55,
+		Color = getThemeColor3("Color Stroke", Color3.fromRGB(55, 60, 78)),
+		Transparency = 0.45,
 		Thickness = 1
 	}), "Stroke")
 
 	local Containers = Create("Frame", Components, {
-		Size = UDim2.new(1, 0, 1, -(TopBar.Size.Y.Offset + dockHeight + 6)),
-		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.new(0, 0, 0, TopBar.Size.Y.Offset),
+		Size = UDim2.new(1, -12, 1, -(TOP_BAR_HEIGHT + dockHeight + 14)),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, TOP_BAR_HEIGHT + 4),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
+		ZIndex = 4,
 		Name = "Containers"
 	})
 
 	local ControlSize1 = MakeDrag(Create("ImageButton", MainFrame, {
-		Size = UDim2.new(0, 35, 0, 35),
+		Size = UDim2.new(0, 28, 0, 28),
 		Position = UDim2.fromOffset(UISizeX, UISizeY),
 		Active = true,
-		AnchorPoint = Vector2.new(0.8, 0.8),
+		AnchorPoint = Vector2.new(0.85, 0.85),
 		BackgroundTransparency = 1,
-		ZIndex = 20,
+		ZIndex = 30,
 		Name = "Control Hub Size"
 	}))
+
+	local ResizeGrip = InsertTheme(Create("ImageLabel", ControlSize1, {
+		Size = UDim2.fromOffset(12, 12),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Image = "rbxassetid://10734935692",
+		ImageColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(165, 170, 190)),
+		ImageTransparency = 0.55,
+		ZIndex = 31
+	}), "DarkText")
+
+	ControlSize1.MouseEnter:Connect(function()
+		CreateTween({ ResizeGrip, "ImageTransparency", 0.1, 0.14 })
+	end)
+	ControlSize1.MouseLeave:Connect(function()
+		CreateTween({ ResizeGrip, "ImageTransparency", 0.55, 0.14 })
+	end)
 
 	local Minimized = false
 	local SaveSize = MainFrame.Size
@@ -343,7 +439,7 @@ function Library:MakeWindow(Configs)
 	end
 
 	local function syncContainersPadding(barH)
-		local bottomPad = barH + 14
+		local bottomPad = barH + 16
 		for _, Frame in ipairs(ContainerList) do
 			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
 				local pad = Frame:FindFirstChildOfClass("UIPadding")
@@ -366,17 +462,16 @@ function Library:MakeWindow(Configs)
 		end
 		MainFrame.Size = UDim2.fromOffset(NewWidth, NewHeight)
 
-		local topH = TopBar.Size.Y.Offset
 		local barH = getDockHeight(CurrentTabStyle)
 
-		MainScroll.Size = UDim2.new(1, -16, 0, barH - 8)
-		MainScroll.Position = UDim2.new(0.5, 0, 1, -4)
+		MainScroll.Size = UDim2.new(1, -20, 0, barH - 8)
+		MainScroll.Position = UDim2.new(0.5, 0, 1, -8)
 		MainScroll.AnchorPoint = Vector2.new(0.5, 1)
 		MainScroll.ScrollingDirection = Enum.ScrollingDirection.X
 		MainScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
 
-		Containers.Position = UDim2.new(0, 0, 0, topH)
-		Containers.Size = UDim2.new(1, 0, 1, -(topH + barH + 6))
+		Containers.Position = UDim2.new(0.5, 0, 0, TOP_BAR_HEIGHT + 4)
+		Containers.Size = UDim2.new(1, -12, 1, -(TOP_BAR_HEIGHT + barH + 14))
 
 		syncContainersPadding(barH)
 		task.defer(syncDockAlignment)
@@ -394,49 +489,70 @@ function Library:MakeWindow(Configs)
 		end)
 	end
 
-	local ButtonsFolder = Create("Folder", TopBar, { Name = "Buttons" })
-
-	local CloseButton = InsertTheme(Create("ImageButton", {
-		Size = UDim2.new(0, 15, 0, 15),
-		Position = UDim2.new(1, -12, 0.5, 0),
+	local ButtonsFolder = Create("Frame", TopBar, {
+		Size = UDim2.fromOffset(62, 24),
+		Position = UDim2.new(1, -10, 0.5, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundTransparency = 1,
-		Image = "rbxassetid://10747384394",
-		ImageTransparency = 0.3,
-		ImageColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
-		AutoButtonColor = false,
-		Name = "Close"
-	}), "Text")
+		ZIndex = 14,
+		Name = "Buttons"
+	})
 
-	local MinimizeButton = InsertTheme(Create("ImageButton", {
-		Size = UDim2.new(0, 15, 0, 15),
-		Position = UDim2.new(1, -34, 0.5, 0),
-		AnchorPoint = Vector2.new(1, 0.5),
-		BackgroundTransparency = 1,
-		Image = "rbxassetid://10734896206",
-		ImageTransparency = 0.3,
-		ImageColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
-		AutoButtonColor = false,
-		Name = "Minimize"
-	}), "Text")
+	local function makeTopBtn(name, iconId, xOffset)
+		local holder = InsertTheme(Create("Frame", ButtonsFolder, {
+			Size = UDim2.fromOffset(24, 24),
+			Position = UDim2.new(1, xOffset, 0.5, 0),
+			AnchorPoint = Vector2.new(1, 0.5),
+			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(32, 34, 44)),
+			BackgroundTransparency = 0.55,
+			BorderSizePixel = 0,
+			ZIndex = 14,
+			Name = name .. "Holder"
+		}), "Frame")
+		Make("Corner", holder, UDim.new(0, 7))
 
-	CloseButton.Parent = ButtonsFolder
-	MinimizeButton.Parent = ButtonsFolder
+		local btn = InsertTheme(Create("ImageButton", holder, {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Image = iconId,
+			ImageTransparency = 0.25,
+			ImageColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)),
+			AutoButtonColor = false,
+			ZIndex = 15,
+			Name = name
+		}), "Text")
+
+		Create("UIPadding", btn, {
+			PaddingTop = UDim.new(0, 5),
+			PaddingBottom = UDim.new(0, 5),
+			PaddingLeft = UDim.new(0, 5),
+			PaddingRight = UDim.new(0, 5)
+		})
+
+		return holder, btn
+	end
+
+	local CloseHolder, CloseButton = makeTopBtn("Close", "rbxassetid://10747384394", 0)
+	local MinimizeHolder, MinimizeButton = makeTopBtn("Minimize", "rbxassetid://10734896206", -30)
 
 	CloseButton.MouseEnter:Connect(function()
-		CreateTween({ CloseButton, "ImageTransparency", 0, 0.15 })
-		CreateTween({ CloseButton, "ImageColor3", Color3.fromRGB(255, 75, 75), 0.15 })
+		CreateTween({ CloseHolder, "BackgroundTransparency", 0.15, 0.14 })
+		CreateTween({ CloseButton, "ImageTransparency", 0, 0.14 })
+		CreateTween({ CloseButton, "ImageColor3", Color3.fromRGB(255, 92, 92), 0.14 })
 	end)
 	CloseButton.MouseLeave:Connect(function()
-		CreateTween({ CloseButton, "ImageTransparency", 0.3, 0.15 })
-		CreateTween({ CloseButton, "ImageColor3", getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)), 0.15 })
+		CreateTween({ CloseHolder, "BackgroundTransparency", 0.55, 0.14 })
+		CreateTween({ CloseButton, "ImageTransparency", 0.25, 0.14 })
+		CreateTween({ CloseButton, "ImageColor3", getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)), 0.14 })
 	end)
 
 	MinimizeButton.MouseEnter:Connect(function()
-		CreateTween({ MinimizeButton, "ImageTransparency", 0, 0.15 })
+		CreateTween({ MinimizeHolder, "BackgroundTransparency", 0.2, 0.14 })
+		CreateTween({ MinimizeButton, "ImageTransparency", 0, 0.14 })
 	end)
 	MinimizeButton.MouseLeave:Connect(function()
-		CreateTween({ MinimizeButton, "ImageTransparency", 0.3, 0.15 })
+		CreateTween({ MinimizeHolder, "BackgroundTransparency", 0.55, 0.14 })
+		CreateTween({ MinimizeButton, "ImageTransparency", 0.25, 0.14 })
 	end)
 
 	local Window = {}
@@ -530,6 +646,18 @@ function Library:MakeWindow(Configs)
 		end)
 	end
 
+	registerThemeRefresher(function()
+		if AccentDot and AccentDot.Parent then
+			AccentDot.BackgroundColor3 = getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242))
+		end
+		if TopDivider and TopDivider.Parent then
+			TopDivider.BackgroundColor3 = getThemeColor3("Color Stroke", Color3.fromRGB(52, 56, 74))
+		end
+		if MainStroke and MainStroke.Parent then
+			MainStroke.Color = getThemeColor3("Color Stroke", Color3.fromRGB(52, 56, 74))
+		end
+	end)
+
 	if Connection and type(Connection.AddConnection) == "function" then
 		Connection:AddConnection("ThemeChanged", function()
 			for i = #ThemeRefreshers, 1, -1 do
@@ -545,8 +673,8 @@ function Library:MakeWindow(Configs)
 	function Window:CloseBtn()
 		if typeof(Window.Dialog) == "function" then
 			Window:Dialog({
-				Title = "Close",
-				Text = "You Want Close Nutriex Hub?",
+				Title = "Close Nutriex Hub",
+				Text = "Do you want to close the interface?",
 				Options = {
 					{ "Confirm", function() ScreenGui:Destroy() end },
 					{ "Cancel" }
@@ -565,6 +693,7 @@ function Library:MakeWindow(Configs)
 			MinimizeButton.Image = "rbxassetid://10734896206"
 			CreateTween({ MainFrame, "Size", SaveSize, 0.22, true })
 			ControlSize1.Visible = true
+			TopDivider.Visible = true
 			MainScroll.Visible = true
 			Containers.Visible = true
 			setContainersScroll(true)
@@ -573,10 +702,11 @@ function Library:MakeWindow(Configs)
 			MinimizeButton.Image = "rbxassetid://10734924532"
 			SaveSize = MainFrame.Size
 			ControlSize1.Visible = false
+			TopDivider.Visible = false
 			MainScroll.Visible = false
 			Containers.Visible = false
 			setContainersScroll(false)
-			CreateTween({ MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, TopBar.Size.Y.Offset), 0.22, true })
+			CreateTween({ MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, TOP_BAR_HEIGHT), 0.22, true })
 			Minimized = true
 		end
 
@@ -593,10 +723,10 @@ function Library:MakeWindow(Configs)
 	function Window:AddMinimizeButton(MinConfigs)
 		MinConfigs = MinConfigs or {}
 		local Button = MakeDrag(InsertTheme(Create("ImageButton", ScreenGui, {
-			Size = UDim2.fromOffset(35, 35),
+			Size = UDim2.fromOffset(40, 40),
 			Position = UDim2.fromScale(0.08, 0.22),
-			BackgroundTransparency = 0.2,
-			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(20, 20, 20)),
+			BackgroundTransparency = 0.14,
+			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(22, 24, 32)),
 			ImageColor3 = Color3.new(1, 1, 1),
 			ImageTransparency = 0,
 			AutoButtonColor = false,
@@ -604,6 +734,11 @@ function Library:MakeWindow(Configs)
 		}), "Frame"))
 
 		Button:SetAttribute("KeepImageColor", true)
+		Make("Corner", Button, UDim.new(0, 12))
+		InsertTheme(Make("Stroke", Button, {
+			Color = getThemeColor3("Color Stroke", Color3.fromRGB(58, 62, 82)),
+			Transparency = 0.35
+		}), "Stroke")
 
 		local Stroke, Corner
 		if MinConfigs.Corner then
@@ -629,72 +764,92 @@ function Library:MakeWindow(Configs)
 	end
 
 	function Window:Set(Val1, Val2)
-		if type(Val1) == "string" then Title.Text = Val1 end
-		if type(Val2) == "string" then SubTitle.Text = Val2 end
+		if type(Val1) == "string" then
+			Title.Text = hyperStr(Val1)
+			task.defer(syncTitleBadge)
+		end
+		if type(Val2) == "string" then
+			local txt = hyperStr(Val2)
+			SubTitle.Text = txt
+			SubBadge.Visible = txt ~= ""
+			task.defer(syncTitleBadge)
+		end
 	end
 
 	function Window:Dialog(Configs)
 		if MainFrame:FindFirstChild("Dialog") then return end
 		if Minimized then Window:MinimizeBtn() end
 
-		local DTitle = Configs[1] or Configs.Title or "Dialog"
-		local DText = Configs[2] or Configs.Text or "This is a Dialog"
+		local DTitle = hyperStr(Configs[1] or Configs.Title or "Dialog")
+		local DText = hyperStr(Configs[2] or Configs.Text or "This is a Dialog")
 		local DOptions = Configs[3] or Configs.Options or {}
 
-		local Screen = InsertTheme(Create("Frame", MainFrame, {
+		local Screen = Create("Frame", MainFrame, {
 			BackgroundTransparency = 1,
 			Active = true,
-			BackgroundColor3 = getThemeColor3("Color Stroke", Color3.fromRGB(0, 0, 0)),
-			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundColor3 = Color3.fromRGB(4, 6, 10),
+			Size = UDim2.fromScale(1, 1),
 			Name = "Dialog",
 			ZIndex = 50
-		}), "Stroke")
+		})
 		if MainCorner then MainCorner:Clone().Parent = Screen end
 
 		local Frame = InsertTheme(Create("Frame", Screen, {
 			Active = true,
-			Size = UDim2.fromOffset(270, 165),
+			Size = UDim2.fromOffset(286, 172),
 			Position = UDim2.fromScale(0.5, 0.5),
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(20, 20, 20)),
+			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(22, 24, 32)),
 			BorderSizePixel = 0,
 			ZIndex = 51
 		}), "Frame")
 		Make("Gradient", Frame, { Rotation = 270 })
-		Make("Corner", Frame, UDim.new(0, 10))
-		InsertTheme(Make("Stroke", Frame), "Stroke")
+		Make("Corner", Frame, UDim.new(0, 12))
+		InsertTheme(Make("Stroke", Frame, {
+			Color = getThemeColor3("Color Stroke", Color3.fromRGB(60, 65, 86)),
+			Transparency = 0.3
+		}), "Stroke")
 
-		local DialogScale = ensureHyperScale(Frame, 0.85)
+		local DialogScale = ensureHyperScale(Frame, 0.88)
+
+		local AccentStrip = InsertTheme(Create("Frame", Frame, {
+			Size = UDim2.new(1, -30, 0, 2),
+			Position = UDim2.fromOffset(15, 38),
+			BackgroundColor3 = getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242)),
+			BackgroundTransparency = 0.45,
+			BorderSizePixel = 0,
+			ZIndex = 52
+		}), "Theme")
 
 		InsertTheme(Create("TextLabel", Frame, {
-			Font = Enum.Font.Ubuntu,
+			Font = Enum.Font.GothamBold,
 			Size = UDim2.new(1, -30, 0, 22),
 			Text = DTitle,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(255, 255, 255)),
-			TextSize = 15,
+			TextSize = 14.5,
 			Position = UDim2.fromOffset(15, 12),
 			BackgroundTransparency = 1,
 			ZIndex = 52
 		}), "Text")
 
 		InsertTheme(Create("TextLabel", Frame, {
-			Font = Enum.Font.Ubuntu,
-			Size = UDim2.new(1, -30, 0, 55),
+			Font = Enum.Font.Gotham,
+			Size = UDim2.new(1, -30, 0, 62),
 			Text = DText,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextYAlignment = Enum.TextYAlignment.Top,
-			TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(180, 180, 180)),
+			TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(185, 190, 208)),
 			TextSize = 12,
-			Position = UDim2.fromOffset(15, 38),
+			Position = UDim2.fromOffset(15, 48),
 			BackgroundTransparency = 1,
 			TextWrapped = true,
 			ZIndex = 52
 		}), "DarkText")
 
 		local ButtonsHolder = Create("Frame", Frame, {
-			Size = UDim2.new(1, -24, 0, 34),
-			Position = UDim2.new(0, 12, 1, -12),
+			Size = UDim2.new(1, -26, 0, 34),
+			Position = UDim2.new(0, 13, 1, -13),
 			AnchorPoint = Vector2.new(0, 1),
 			BackgroundTransparency = 1,
 			ZIndex = 52
@@ -707,27 +862,37 @@ function Library:MakeWindow(Configs)
 			HorizontalAlignment = Enum.HorizontalAlignment.Center
 		})
 
-		CreateTween({ Screen, "BackgroundTransparency", 0.4, 0.15 })
-		CreateTween({ DialogScale, "Scale", 1, 0.15 })
+		CreateTween({ Screen, "BackgroundTransparency", 0.45, 0.16 })
+		CreateTween({ DialogScale, "Scale", 1, 0.18 })
 
 		local ButtonsList, Dialog = {}, {}
 
 		function Dialog:Button(BtnConfigs)
-			local Name = BtnConfigs[1] or BtnConfigs.Name or BtnConfigs.Title or "Confirm"
+			local Name = hyperStr(BtnConfigs[1] or BtnConfigs.Name or BtnConfigs.Title or "Confirm")
 			local Callback = BtnConfigs[2] or BtnConfigs.Callback or function() end
+			local isPrimary = (#ButtonsList == 0)
 
 			local Button = InsertTheme(Create("TextButton", ButtonsHolder, {
 				Text = Name,
-				Font = Enum.Font.Ubuntu,
+				Font = Enum.Font.GothamMedium,
 				TextSize = 12,
-				TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(255, 255, 255)),
-				BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(15, 15, 15)),
+				TextColor3 = isPrimary
+					and getContrastColor(getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242)), Color3.new(1, 1, 1))
+					or getThemeColor3("Color Text", Color3.fromRGB(245, 245, 250)),
+				BackgroundColor3 = isPrimary
+					and getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242))
+					or getThemeColor3("Color Hub 2", Color3.fromRGB(28, 30, 40)),
 				AutoButtonColor = true,
 				BorderSizePixel = 0,
 				ZIndex = 53
-			}), "Frame")
-			Make("Corner", Button, UDim.new(0, 6))
-			InsertTheme(Make("Stroke", Button), "Stroke")
+			}), isPrimary and "Theme" or "Frame")
+			Make("Corner", Button, UDim.new(0, 8))
+			if not isPrimary then
+				InsertTheme(Make("Stroke", Button, {
+					Color = getThemeColor3("Color Stroke", Color3.fromRGB(60, 65, 86)),
+					Transparency = 0.45
+				}), "Stroke")
+			end
 
 			table.insert(ButtonsList, Button)
 			local TotalButtons = #ButtonsList
@@ -743,7 +908,7 @@ function Library:MakeWindow(Configs)
 
 		function Dialog:Close()
 			CreateTween({ Screen, "BackgroundTransparency", 1, 0.12 })
-			CreateTween({ DialogScale, "Scale", 0.85, 0.12, true })
+			CreateTween({ DialogScale, "Scale", 0.88, 0.12, true })
 			if Screen and Screen.Parent then Screen:Destroy() end
 		end
 
