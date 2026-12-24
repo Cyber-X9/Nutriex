@@ -169,7 +169,7 @@ function Library:MakeWindow(Configs)
 	local CurrentTabStyle = ValidTabStyles[SaveData.TabStyle] and SaveData.TabStyle or "Dock Moblie"
 
 	local function getDockHeight(style)
-		return (style == "Dock PC + Text") and 42 or 38
+		return (style == "Dock PC + Text") and 46 or 44
 	end
 
 	local function getContrastColor(themeColor, fallbackText)
@@ -265,7 +265,7 @@ function Library:MakeWindow(Configs)
 	local dockHeight = getDockHeight(CurrentTabStyle)
 
 	local MainScroll = InsertTheme(Create("ScrollingFrame", Components, {
-		Size = UDim2.new(1, -16, 0, dockHeight - 4),
+		Size = UDim2.new(1, -16, 0, dockHeight - 8),
 		Position = UDim2.new(0.5, 0, 1, -4),
 		AnchorPoint = Vector2.new(0.5, 1),
 		ScrollBarThickness = 0,
@@ -278,6 +278,7 @@ function Library:MakeWindow(Configs)
 		ScrollingDirection = Enum.ScrollingDirection.X,
 		ClipsDescendants = true,
 		BorderSizePixel = 0,
+		ZIndex = 10,
 		Name = "Tab Scroll"
 	}, {
 		TabScrollPadding,
@@ -291,7 +292,7 @@ function Library:MakeWindow(Configs)
 	}), "Stroke")
 
 	local Containers = Create("Frame", Components, {
-		Size = UDim2.new(1, 0, 1, -(TopBar.Size.Y.Offset + dockHeight)),
+		Size = UDim2.new(1, 0, 1, -(TopBar.Size.Y.Offset + dockHeight + 6)),
 		AnchorPoint = Vector2.new(0, 0),
 		Position = UDim2.new(0, 0, 0, TopBar.Size.Y.Offset),
 		BackgroundTransparency = 1,
@@ -305,6 +306,7 @@ function Library:MakeWindow(Configs)
 		Active = true,
 		AnchorPoint = Vector2.new(0.8, 0.8),
 		BackgroundTransparency = 1,
+		ZIndex = 20,
 		Name = "Control Hub Size"
 	}))
 
@@ -313,9 +315,14 @@ function Library:MakeWindow(Configs)
 	local ContainerList = {}
 	local TabEntries = {}
 	local ThemeRefreshers = {}
+	local StyleListeners = {}
 
 	local function registerThemeRefresher(fn)
 		table.insert(ThemeRefreshers, fn)
+	end
+
+	local function registerStyleListener(fn)
+		table.insert(StyleListeners, fn)
 	end
 
 	local function setContainersScroll(enabled)
@@ -323,6 +330,26 @@ function Library:MakeWindow(Configs)
 			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
 				Frame.ScrollingEnabled = enabled
 				Frame.ScrollBarImageTransparency = enabled and 0.25 or 1
+			end
+		end
+	end
+
+	local function syncDockAlignment()
+		local availW = math.max(1, MainScroll.AbsoluteSize.X - 20)
+		local contentW = TabScrollLayout.AbsoluteContentSize.X
+		TabScrollLayout.HorizontalAlignment = (contentW > availW)
+			and Enum.HorizontalAlignment.Left
+			or Enum.HorizontalAlignment.Center
+	end
+
+	local function syncContainersPadding(barH)
+		local bottomPad = barH + 14
+		for _, Frame in ipairs(ContainerList) do
+			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
+				local pad = Frame:FindFirstChildOfClass("UIPadding")
+				if pad then
+					pad.PaddingBottom = UDim.new(0, bottomPad)
+				end
 			end
 		end
 	end
@@ -342,16 +369,20 @@ function Library:MakeWindow(Configs)
 		local topH = TopBar.Size.Y.Offset
 		local barH = getDockHeight(CurrentTabStyle)
 
-		MainScroll.Size = UDim2.new(1, -16, 0, barH - 4)
+		MainScroll.Size = UDim2.new(1, -16, 0, barH - 8)
 		MainScroll.Position = UDim2.new(0.5, 0, 1, -4)
 		MainScroll.AnchorPoint = Vector2.new(0.5, 1)
 		MainScroll.ScrollingDirection = Enum.ScrollingDirection.X
 		MainScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
 
 		Containers.Position = UDim2.new(0, 0, 0, topH)
-		Containers.Size = UDim2.new(1, 0, 1, -(topH + barH))
+		Containers.Size = UDim2.new(1, 0, 1, -(topH + barH + 6))
+
+		syncContainersPadding(barH)
+		task.defer(syncDockAlignment)
 	end
 
+	TabScrollLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncDockAlignment)
 	ControlSize1:GetPropertyChangedSignal("Position"):Connect(UpdateLayout)
 
 	if type(ConnectSave) == "function" then
@@ -421,6 +452,7 @@ function Library:MakeWindow(Configs)
 		TabEntries = TabEntries,
 		ThemeRefreshers = ThemeRefreshers,
 		RegisterThemeRefresher = registerThemeRefresher,
+		RegisterStyleListener = registerStyleListener,
 		GetCurrentTabStyle = function() return CurrentTabStyle end,
 		GetContrastColor = getContrastColor,
 		UpdateLayout = UpdateLayout,
@@ -445,7 +477,6 @@ function Library:MakeWindow(Configs)
 		local withText = style == "Dock PC + Text"
 
 		TabScrollLayout.FillDirection = Enum.FillDirection.Horizontal
-		TabScrollLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		TabScrollLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 		TabScrollLayout.Padding = UDim.new(0, withText and 6 or 8)
 		TabScrollPadding.PaddingLeft = UDim.new(0, 10)
@@ -472,6 +503,7 @@ function Library:MakeWindow(Configs)
 						entry.LabelTitle.Size = UDim2.new(1, -20, 1, 0)
 					end
 					entry.LabelTitle.Visible = true
+					entry.LabelTitle.TextTruncate = Enum.TextTruncate.AtEnd
 				else
 					entry.TabSelect.Size = UDim2.new(0, 44, 0, 28)
 					entry.LabelTitle.Visible = false
@@ -486,6 +518,16 @@ function Library:MakeWindow(Configs)
 		end
 
 		UpdateLayout()
+
+		task.defer(function()
+			for i = #StyleListeners, 1, -1 do
+				local fn = StyleListeners[i]
+				local ok = pcall(fn, style)
+				if not ok then
+					table.remove(StyleListeners, i)
+				end
+			end
+		end)
 	end
 
 	if Connection and type(Connection.AddConnection) == "function" then
