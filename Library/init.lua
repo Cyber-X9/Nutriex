@@ -48,6 +48,7 @@ local ctx = {
 	Themes = nil,
 	Elements = nil,
 	Components = nil,
+	ComponentsInit = nil,
 	Modules = {},
 	Errors = {},
 	Timings = {},
@@ -129,7 +130,6 @@ local function buildCandidateUrls(relativePath)
 	local primary = string.format("%s/%s", REPO_BASE, clean)
 	local urls = { primary }
 
-	-- Fallback entre /refs/heads/main/ e /main/ caso o repo/branch mude de formato
 	if primary:find("/refs/heads/", 1, true) then
 		local alt = primary:gsub("/refs/heads/", "/", 1)
 		table.insert(urls, alt)
@@ -163,10 +163,18 @@ local function setCachedRaw(key, code)
 	}
 end
 
-local function fetchModule(entry)
+local function normalizeModulePath(path)
+	local clean = trimPath(path)
+	if clean:sub(1, 8) == "Library/" then
+		clean = clean:sub(9)
+	end
+	return clean
+end
+
+local function fetchModule(entry, skipRun)
 	local relativePath = type(entry) == "table" and entry.path or entry
 	local optional = type(entry) == "table" and entry.optional == true
-	local cleanPath = trimPath(relativePath)
+	local cleanPath = normalizeModulePath(relativePath)
 	local cacheKey = REPO_BASE .. "::" .. cleanPath
 
 	local t0 = os.clock()
@@ -206,6 +214,11 @@ local function fetchModule(entry)
 		error(msg)
 	end
 
+	if skipRun then
+		ctx.Timings[cleanPath] = os.clock() - t0
+		return chunk
+	end
+
 	local okRun, result = pcall(chunk, ctx)
 	ctx.Timings[cleanPath] = os.clock() - t0
 
@@ -220,6 +233,20 @@ local function fetchModule(entry)
 	return result
 end
 
+ctx.LoadModule = function(path)
+	return fetchModule({ path = path, optional = true }, false)
+end
+
+ctx.FetchComponent = function(name)
+	local cleanName = tostring(name or ""):gsub("%.lua$", "")
+	local path = "UI/Components/" .. cleanName .. ".lua"
+	local mod = fetchModule({ path = path, optional = true }, false)
+	if mod ~= nil then
+		ctx.Modules[path] = mod
+	end
+	return mod
+end
+
 local LOAD_ORDER = {
 	{ path = "Core/Services.lua", optional = false },
 	{ path = "Core/Config.lua", optional = false },
@@ -227,11 +254,23 @@ local LOAD_ORDER = {
 	{ path = "Core/Themes.lua", optional = false },
 	{ path = "UI/Elements.lua", optional = false },
 	{ path = "UI/Tab.lua", optional = false },
-	{ path = "UI/Components/Basic.lua", optional = false },
-{ path = "UI/Components/Notify.lua", optional = false },
+	{ path = "UI/Components/init.lua", optional = false },
 	{ path = "UI/Window.lua", optional = false },
 	{ path = "Modules/SettingsTab.lua", optional = true },
 }
+
+local function attachRemainingTabComponents(tab, window)
+	local compInit = ctx.ComponentsInit
+	if type(compInit) == "table" and type(compInit.AttachTab) == "function" then
+		pcall(compInit.AttachTab, tab, window)
+	end
+
+	-- Fallback para elementos ainda não extraídos (ex.: Slider / TextBox se existirem em Basic.lua)
+	local basicMod = ctx.Modules["UI/Components/Basic.lua"]
+	if type(basicMod) == "table" and type(basicMod.Attach) == "function" then
+		pcall(basicMod.Attach, tab, window)
+	end
+end
 
 local function boot()
 	ctx.Errors = {}
@@ -241,13 +280,37 @@ local function boot()
 
 	local okBoot, bootErr = pcall(function()
 		for _, entry in ipairs(LOAD_ORDER) do
-			local cleanPath = trimPath(type(entry) == "table" and entry.path or entry)
+			local cleanPath = normalizeModulePath(type(entry) == "table" and entry.path or entry)
 			local mod = fetchModule(entry)
 			ctx.Modules[cleanPath] = mod
+
+			if cleanPath == "UI/Components/init.lua" and type(mod) == "table" and type(mod.Load) == "function" then
+				pcall(mod.Load, ctx.FetchComponent)
+			end
 		end
 
 		if type(ctx.Library) ~= "table" then
 			error(spyError("Init", "ctx.Library", "Library table was not initialized by modules."))
+		end
+
+		-- Garante que Tabs criadas após o boot recebam os componentes modulares
+		local prevOnTab = ctx.OnTabCreated
+		ctx.OnTabCreated = function(tab, window, context)
+			attachRemainingTabComponents(tab, window)
+			if type(prevOnTab) == "function" then
+				prevOnTab(tab, window, context)
+			end
+		end
+
+		local prevOnWin = ctx.OnWindowCreated
+		ctx.OnWindowCreated = function(window, context)
+			local compInit = ctx.ComponentsInit
+			if type(compInit) == "table" and type(compInit.AttachWindow) == "function" then
+				pcall(compInit.AttachWindow, window)
+			end
+			if type(prevOnWin) == "function" then
+				prevOnWin(window, context)
+			end
 		end
 	end)
 
