@@ -15,18 +15,20 @@ local GetStr = Elements.GetStr
 
 local FIXED_THEME = {
 	Surface = Color3.fromRGB(20, 22, 30),
-	SurfaceAlt = Color3.fromRGB(28, 31, 42),
-	Stroke = Color3.fromRGB(54, 60, 82),
+	SurfaceGradA = Color3.fromRGB(16, 18, 25),
+	SurfaceGradB = Color3.fromRGB(28, 31, 43),
+	SurfaceAlt = Color3.fromRGB(30, 33, 46),
+	Stroke = Color3.fromRGB(56, 62, 86),
 	Text = Color3.fromRGB(244, 246, 252),
-	SubText = Color3.fromRGB(178, 186, 208),
-	BackgroundTransparency = 0.08,
+	SubText = Color3.fromRGB(182, 189, 210),
+	BackgroundTransparency = 0.06,
 	StrokeTransparency = 0.35,
-	CornerRadius = 14,
+	CornerRadius = 16,
 	Types = {
-		info = Color3.fromRGB(88, 101, 242),
-		success = Color3.fromRGB(52, 199, 118),
-		warning = Color3.fromRGB(245, 176, 48),
-		error = Color3.fromRGB(235, 78, 86),
+		info = Color3.fromRGB(130, 148, 255),
+		success = Color3.fromRGB(82, 214, 142),
+		warning = Color3.fromRGB(248, 190, 74),
+		error = Color3.fromRGB(242, 98, 108),
 	},
 	Icons = {
 		info = "rbxassetid://10723415903",
@@ -163,17 +165,20 @@ local function ensureHolder(winState)
 	boundGui = parentGui
 	holderFrame = newInst("Frame", parentGui, {
 		Name = "NutriexNotifyHolder",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -18, 0, 74),
-		Size = UDim2.new(0, 300, 1, -104),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -24, 1, -48),
+		Size = UDim2.new(0, 300, 1, -100),
 		BackgroundTransparency = 1,
 		ZIndex = 95
 	}, {
 		newInst("UIListLayout", nil, {
 			HorizontalAlignment = Enum.HorizontalAlignment.Right,
-			VerticalAlignment = Enum.VerticalAlignment.Top,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, 8)
+		}),
+		newInst("UIPadding", nil, {
+			PaddingBottom = UDim.new(0, 16)
 		})
 	})
 
@@ -204,15 +209,15 @@ local function dismissToast(toast, instant)
 			return
 		end
 
-		playTween(container, { Size = UDim2.new(1, 0, 0, 0) }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		playTween(container, { Size = UDim2.new(1, 0, 0, -8) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		if main then
-			playTween(main, { Position = UDim2.new(1.35, 0, 0, 0), BackgroundTransparency = 1 }, 0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			playTween(main, { Position = UDim2.new(2, 0, 1, 0) }, 0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		end
 		if type(toast.FadeOut) == "function" then
 			toast.FadeOut()
 		end
 
-		task.delay(0.36, function()
+		task.delay(0.38, function()
 			if container and container.Parent then
 				container:Destroy()
 			end
@@ -290,7 +295,8 @@ local function Notify(Configs, winState)
 	local main = newInst("Frame", container, {
 		Name = "NotifyMain",
 		Size = UDim2.new(1, 0, 0, 0),
-		Position = UDim2.new(1.35, 0, 0, 0),
+		Position = UDim2.new(2, 0, 1, 0),
+		AnchorPoint = Vector2.new(0, 1),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = FIXED_THEME.Surface,
 		BackgroundTransparency = FIXED_THEME.BackgroundTransparency,
@@ -301,22 +307,36 @@ local function Notify(Configs, winState)
 	toast.Main = main
 
 	addCorner(main, FIXED_THEME.CornerRadius)
+	newInst("UIGradient", main, {
+		Color = ColorSequence.new(FIXED_THEME.SurfaceGradA, FIXED_THEME.SurfaceGradB),
+		Rotation = 135
+	})
 	local stroke = addStroke(main, {
 		Color = FIXED_THEME.Stroke,
 		Transparency = FIXED_THEME.StrokeTransparency,
-		Thickness = 1.1
+		Thickness = 1.15
 	})
 
-	local accentBar = newInst("Frame", main, {
-		Name = "AccentBar",
-		Size = UDim2.new(0, 4, 1, 0),
+	-- Máscara de duração no estilo Wind (sem barra colorida lateral)
+	local durationMask = newInst("Frame", main, {
+		Name = "DurationMask",
+		Size = UDim2.fromScale(1, 1),
 		Position = UDim2.fromScale(0, 0),
-		BackgroundColor3 = accentColor,
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		ZIndex = 98
+	})
+	local durationFill = newInst("Frame", durationMask, {
+		Name = "DurationFill",
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromScale(0, 0),
+		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
+		BackgroundTransparency = 0.45,
 		BorderSizePixel = 0,
-		ZIndex = 99
+		ZIndex = 98
 	})
 
-	local padding = 13
+	local padding = 14
 	local contentFrame = newInst("Frame", main, {
 		Name = "Content",
 		Size = UDim2.new(1, 0, 0, 0),
@@ -326,8 +346,8 @@ local function Notify(Configs, winState)
 	}, {
 		newInst("UIPadding", nil, {
 			PaddingTop = UDim.new(0, padding),
-			PaddingBottom = UDim.new(0, padding + 3),
-			PaddingLeft = UDim.new(0, padding + 2),
+			PaddingBottom = UDim.new(0, padding),
+			PaddingLeft = UDim.new(0, padding),
 			PaddingRight = UDim.new(0, padding)
 		}),
 		newInst("UIListLayout", nil, {
@@ -341,13 +361,18 @@ local function Notify(Configs, winState)
 	local iconBadge = newInst("Frame", contentFrame, {
 		Name = "IconBadge",
 		Size = UDim2.fromOffset(26, 26),
-		BackgroundColor3 = accentColor,
-		BackgroundTransparency = 0.84,
+		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
+		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
 		LayoutOrder = 1,
 		ZIndex = 101
 	})
 	addCorner(iconBadge, 8)
+	addStroke(iconBadge, {
+		Color = FIXED_THEME.Stroke,
+		Transparency = 0.55,
+		Thickness = 1
+	})
 
 	local iconLabel = newInst("ImageLabel", iconBadge, {
 		Name = "Icon",
@@ -381,7 +406,7 @@ local function Notify(Configs, winState)
 		BackgroundTransparency = 1,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextSize = 13.5,
+		TextSize = 14,
 		Font = Enum.Font.GothamBold,
 		TextColor3 = FIXED_THEME.Text,
 		Text = titleText,
@@ -413,7 +438,7 @@ local function Notify(Configs, winState)
 			Name = "Action",
 			Size = UDim2.new(1, 0, 0, 26),
 			BackgroundColor3 = FIXED_THEME.SurfaceAlt,
-			BackgroundTransparency = 0.12,
+			BackgroundTransparency = 0.15,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Font = Enum.Font.GothamMedium,
@@ -425,8 +450,8 @@ local function Notify(Configs, winState)
 		})
 		addCorner(actionBtn, 8)
 		actionStroke = addStroke(actionBtn, {
-			Color = accentColor,
-			Transparency = 0.5,
+			Color = FIXED_THEME.Stroke,
+			Transparency = 0.45,
 			Thickness = 1
 		})
 		actionBtn.Activated:Connect(function()
@@ -457,7 +482,7 @@ local function Notify(Configs, winState)
 			ZIndex = 103
 		})
 		hitPad.MouseEnter:Connect(function()
-			playTween(closeBtn, { ImageTransparency = 0, ImageColor3 = Color3.fromRGB(255, 92, 92) }, 0.12)
+			playTween(closeBtn, { ImageTransparency = 0, ImageColor3 = FIXED_THEME.Text }, 0.12)
 		end)
 		hitPad.MouseLeave:Connect(function()
 			playTween(closeBtn, { ImageTransparency = 0.35, ImageColor3 = FIXED_THEME.SubText }, 0.12)
@@ -467,29 +492,10 @@ local function Notify(Configs, winState)
 		end)
 	end
 
-	-- Barra fina na base respeitando o arredondamento do card (sem corte no meio)
-	local barTrack = newInst("Frame", main, {
-		Name = "ProgressTrack",
-		Size = UDim2.new(1, 0, 0, 3),
-		Position = UDim2.new(0, 0, 1, -3),
-		BackgroundColor3 = FIXED_THEME.SurfaceAlt,
-		BackgroundTransparency = 0.5,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		ZIndex = 104
-	})
-	local barFill = newInst("Frame", barTrack, {
-		Name = "ProgressFill",
-		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(0, 0),
-		BackgroundColor3 = accentColor,
-		BorderSizePixel = 0,
-		ZIndex = 105
-	})
-
 	toast.FadeOut = function()
+		playTween(main, { BackgroundTransparency = 1 }, 0.22)
 		playTween(stroke, { Transparency = 1 }, 0.18)
-		playTween(accentBar, { BackgroundTransparency = 1 }, 0.18)
+		playTween(durationFill, { BackgroundTransparency = 1 }, 0.18)
 		playTween(iconBadge, { BackgroundTransparency = 1 }, 0.18)
 		playTween(iconLabel, { ImageTransparency = 1 }, 0.18)
 		playTween(titleLabel, { TextTransparency = 1 }, 0.18)
@@ -499,22 +505,16 @@ local function Notify(Configs, winState)
 			playTween(actionBtn, { BackgroundTransparency = 1, TextTransparency = 1 }, 0.18)
 		end
 		if actionStroke then playTween(actionStroke, { Transparency = 1 }, 0.18) end
-		playTween(barTrack, { BackgroundTransparency = 1 }, 0.18)
-		playTween(barFill, { BackgroundTransparency = 1 }, 0.18)
 	end
 
-	local function applyAccent(newKind)
+	local function applyType(newKind)
 		if newKind then
 			kind = string.lower(tostring(newKind))
 			accentColor = FIXED_THEME.Types[kind] or FIXED_THEME.Types.info
-			iconAsset = FIXED_THEME.Icons[kind] or FIXED_THEME.Icons.info
+			iconAsset = Configs.Icon or FIXED_THEME.Icons[kind] or FIXED_THEME.Icons.info
 		end
-		accentBar.BackgroundColor3 = accentColor
-		iconBadge.BackgroundColor3 = accentColor
 		iconLabel.Image = iconAsset
 		iconLabel.ImageColor3 = accentColor
-		barFill.BackgroundColor3 = accentColor
-		if actionStroke then actionStroke.Color = accentColor end
 	end
 
 	local function startCountdown()
@@ -524,8 +524,8 @@ local function Notify(Configs, winState)
 		end
 		toast.LastTick = os.clock()
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		barFill.Size = UDim2.fromScale(ratio, 1)
-		toast.BarTween = playTween(barFill, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
+		durationMask.Size = UDim2.fromScale(ratio, 1)
+		toast.BarTween = playTween(durationMask, { Size = UDim2.fromScale(0, 1) }, toast.Remaining, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut)
 
 		local token = (toast.TimerToken or 0) + 1
 		toast.TimerToken = token
@@ -547,7 +547,7 @@ local function Notify(Configs, winState)
 			toast.BarTween = nil
 		end
 		local ratio = math.clamp(toast.Remaining / duration, 0, 1)
-		barFill.Size = UDim2.fromScale(ratio, 1)
+		durationMask.Size = UDim2.fromScale(ratio, 1)
 	end
 
 	local function resumeCountdown()
@@ -569,14 +569,14 @@ local function Notify(Configs, winState)
 	task.spawn(function()
 		task.wait()
 		if not toast.Alive or not container.Parent then return end
-		local targetH = math.max(main.AbsoluteSize.Y, 56)
-		playTween(container, { Size = UDim2.new(1, 0, 0, targetH) }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		playTween(main, { Position = UDim2.fromScale(0, 0) }, 0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		local targetH = math.max(main.AbsoluteSize.Y, 54)
+		playTween(container, { Size = UDim2.new(1, 0, 0, targetH) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		playTween(main, { Position = UDim2.new(0, 0, 1, 0) }, 0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 		if duration > 0 then
 			startCountdown()
 		else
-			barTrack.Visible = false
+			durationMask.Visible = false
 		end
 	end)
 
@@ -586,7 +586,7 @@ local function Notify(Configs, winState)
 	function api:SetContent(v)
 		if bodyLabel then bodyLabel.Text = hyperStr(v) end
 	end
-	function api:SetType(v) applyAccent(v) end
+	function api:SetType(v) applyType(v) end
 	function api:Pause() pauseCountdown() end
 	function api:Resume() resumeCountdown() end
 	return api
