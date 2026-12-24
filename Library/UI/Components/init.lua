@@ -5,9 +5,8 @@ local Library = ctx.Library or {}
 ctx.Library = Library
 
 local COMPONENT_FILES = {
-	"Notify",
-    "input",
-"Slider",
+       "input",
+       "Slider",
 	"Section",
 	"Paragraph",
 	"Button",
