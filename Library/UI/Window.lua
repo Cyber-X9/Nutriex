@@ -464,7 +464,6 @@ function Library:MakeWindow(Configs)
 
 	local Window = {}
 	local WaitClick = false
-	local activeSizeTween = nil
 
 	Window._State = {
 		ScreenGui = ScreenGui,
@@ -582,70 +581,31 @@ function Library:MakeWindow(Configs)
 		end
 	end
 
-	local function setWindowContentVisible(visible)
-		ControlSize1.Visible = visible
-		ControlSize1.Active = visible
-		MainScroll.Visible = visible
-		Containers.Visible = visible
-		setContainersScroll(visible)
-	end
-
 	function Window:MinimizeBtn()
 		if WaitClick then return end
 		WaitClick = true
 
-		if activeSizeTween then
-			pcall(function() activeSizeTween:Cancel() end)
-			activeSizeTween = nil
-		end
-
-		local collapsedHeight = TopBar.Size.Y.Offset
-		local targetSize = Minimized
-			and SaveSize
-			or UDim2.fromOffset(MainFrame.Size.X.Offset, collapsedHeight)
-
 		if Minimized then
 			MinimizeButton.Image = "rbxassetid://10734896206"
-			setWindowContentVisible(true)
+			CreateTween({ MainFrame, "Size", SaveSize, 0.22, true })
+			ControlSize1.Visible = true
+			MainScroll.Visible = true
+			Containers.Visible = true
+			setContainersScroll(true)
 			Minimized = false
-			Window._State.Minimized = false
-
-			activeSizeTween = CreateTween({ MainFrame, "Size", targetSize, 0.22, false })
-			if activeSizeTween and activeSizeTween.Completed then
-				activeSizeTween.Completed:Once(function()
-					activeSizeTween = nil
-					UpdateLayout()
-					WaitClick = false
-				end)
-			else
-				UpdateLayout()
-				WaitClick = false
-			end
 		else
-			SaveSize = MainFrame.Size
 			MinimizeButton.Image = "rbxassetid://10734924532"
+			SaveSize = MainFrame.Size
 			ControlSize1.Visible = false
-			ControlSize1.Active = false
+			MainScroll.Visible = false
+			Containers.Visible = false
 			setContainersScroll(false)
+			CreateTween({ MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, TopBar.Size.Y.Offset), 0.22, true })
 			Minimized = true
-			Window._State.Minimized = true
-
-			activeSizeTween = CreateTween({ MainFrame, "Size", targetSize, 0.22, false })
-			if activeSizeTween and activeSizeTween.Completed then
-				activeSizeTween.Completed:Once(function()
-					activeSizeTween = nil
-					if Minimized then
-						MainScroll.Visible = false
-						Containers.Visible = false
-					end
-					WaitClick = false
-				end)
-			else
-				MainScroll.Visible = false
-				Containers.Visible = false
-				WaitClick = false
-			end
 		end
+
+		Window._State.Minimized = Minimized
+		WaitClick = false
 	end
 
 	function Window:Minimize()
