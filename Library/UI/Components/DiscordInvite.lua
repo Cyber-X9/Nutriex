@@ -2,7 +2,6 @@ local ctx = ...
 ctx = (type(ctx) == "table") and ctx or {}
 
 local Services = ctx.Services or {}
-local TweenService = Services.TweenService or game:GetService("TweenService")
 
 local Library = ctx.Library or {}
 ctx.Library = Library
@@ -16,16 +15,6 @@ local Funcs = Signals.Funcs or {}
 local Create = Elements.Create
 local Make = Elements.Make
 local InsertTheme = Themes.InsertTheme or function(inst) return inst end
-
-local function ensureHyperScale(inst, defaultScale)
-	local scale = inst:FindFirstChildOfClass("UIScale")
-	if not scale then
-		scale = Instance.new("UIScale")
-		scale.Scale = defaultScale or 1
-		scale.Parent = inst
-	end
-	return scale
-end
 
 local function getCurrentTheme()
 	if type(Themes.GetCurrentTheme) == "function" then
@@ -78,9 +67,6 @@ function DiscordInviteComponent.AttachTab(Tab, _)
 		local Logo = Configs[2] or Configs.Logo or "rbxassetid://10723041280"
 		local Invite = Configs[3] or Configs.Invite or "https://discord.gg/"
 		local ShowButton = Configs.ShowButton ~= false
-
-		local TweenFast = TweenInfo.new(0.20, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		local TweenSpring = TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
 		local InviteHolder = Create("Frame", Container, {
 			Size = UDim2.new(1, 0, 0, 0),
@@ -234,91 +220,75 @@ function DiscordInviteComponent.AttachTab(Tab, _)
 		end
 
 		if ShowButton then
+			local defaultBtnColor = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 28))
+			local defaultStrokeColor = getThemeColor3("Color Stroke", Color3.fromRGB(45, 45, 45))
+
 			local JoinButton = InsertTheme(Create("TextButton", ContentStack, {
 				Size = UDim2.new(1, 0, 0, 32),
 				Text = "Join Discord Server",
 				Font = Enum.Font.GothamMedium,
 				TextSize = 12,
 				TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
-				BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 28)),
+				BackgroundColor3 = defaultBtnColor,
 				AutoButtonColor = false,
 				LayoutOrder = 3,
 				ZIndex = 2
 			}), "Frame")
 			Make("Corner", JoinButton, UDim.new(0, 9))
-			local JoinScale = ensureHyperScale(JoinButton, 1)
 			local ButtonStroke = InsertTheme(Create("UIStroke", JoinButton, {
-				Color = getThemeColor3("Color Stroke", Color3.fromRGB(45, 45, 45)),
+				Color = defaultStrokeColor,
 				Transparency = 0.25,
 				Thickness = 1
 			}), "Stroke")
 
 			JoinButton.MouseEnter:Connect(function()
 				if not JoinButton:GetAttribute("Copied") then
-					TweenService:Create(JoinButton, TweenFast, {
-						BackgroundColor3 = getThemeColor3("Color Stroke", Color3.fromRGB(42, 42, 42))
-					}):Play()
+					JoinButton.BackgroundColor3 = getThemeColor3("Color Stroke", Color3.fromRGB(42, 42, 42))
 				end
-				TweenService:Create(ButtonStroke, TweenFast, {
-					Transparency = 0.05,
-					Color = getThemeColor3("Color Theme", Color3.fromRGB(110, 110, 110))
-				}):Play()
+				ButtonStroke.Transparency = 0.05
+				ButtonStroke.Color = getThemeColor3("Color Theme", Color3.fromRGB(110, 110, 110))
 			end)
 			JoinButton.MouseLeave:Connect(function()
-				TweenService:Create(JoinScale, TweenFast, { Scale = 1 }):Play()
-				TweenService:Create(ButtonStroke, TweenFast, {
-					Transparency = 0.25,
-					Color = getThemeColor3("Color Stroke", Color3.fromRGB(45, 45, 45))
-				}):Play()
+				ButtonStroke.Transparency = 0.25
+				ButtonStroke.Color = getThemeColor3("Color Stroke", Color3.fromRGB(45, 45, 45))
 				if not JoinButton:GetAttribute("Copied") then
-					TweenService:Create(JoinButton, TweenFast, {
-						BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 28))
-					}):Play()
-				end
-			end)
-			JoinButton.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					TweenService:Create(JoinScale, TweenFast, { Scale = 0.975 }):Play()
+					JoinButton.BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 28))
 				end
 			end)
 
 			local ClickDelay = false
 			JoinButton.Activated:Connect(function()
 				if setclipboard then pcall(setclipboard, Invite) end
-				TweenService:Create(JoinScale, TweenSpring, { Scale = 1.02 }):Play()
-				task.delay(0.14, function()
-					if JoinScale and JoinScale.Parent then
-						TweenService:Create(JoinScale, TweenFast, { Scale = 1 }):Play()
-					end
-				end)
 				if ClickDelay then return end
 				ClickDelay = true
+
 				JoinButton:SetAttribute("Copied", true)
-				TweenService:Create(JoinButton, TweenFast, { BackgroundColor3 = Color3.fromRGB(34, 92, 58) }):Play()
+				JoinButton.BackgroundColor3 = Color3.fromRGB(34, 92, 58)
 				JoinButton.Text = "Link Copied to Clipboard!"
-				task.wait(2.5)
-				if JoinButton and JoinButton.Parent then
-					JoinButton:SetAttribute("Copied", false)
-					TweenService:Create(JoinButton, TweenFast, {
-						BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 28))
-					}):Play()
-					JoinButton.Text = "Join Discord Server"
-				end
-				ClickDelay = false
+
+				task.delay(2.5, function()
+					if JoinButton and JoinButton.Parent then
+						JoinButton:SetAttribute("Copied", false)
+						JoinButton.BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 28))
+						JoinButton.Text = "Join Discord Server"
+					end
+					ClickDelay = false
+				end)
 			end)
 		end
 
 		FrameHolder.MouseEnter:Connect(function()
-			local activeTheme = getThemeColor3("Color Theme", Color3.fromRGB(120, 120, 120))
-			TweenService:Create(Stroke, TweenFast, { Transparency = 0.05, Color = activeTheme }):Play()
-			TweenService:Create(OuterStroke, TweenFast, { Transparency = 0.05 }):Play()
-			TweenService:Create(LogoStroke, TweenFast, { Transparency = 0.1 }):Play()
+			Stroke.Transparency = 0.05
+			Stroke.Color = getThemeColor3("Color Theme", Color3.fromRGB(120, 120, 120))
+			OuterStroke.Transparency = 0.05
+			LogoStroke.Transparency = 0.1
 		end)
 		FrameHolder.MouseLeave:Connect(function()
 			local activeStroke = getThemeColor3("Color Stroke", Color3.fromRGB(45, 45, 45))
-			TweenService:Create(Stroke, TweenFast, { Transparency = 0.3, Color = activeStroke }):Play()
-			TweenService:Create(OuterStroke, TweenFast, { Transparency = 0.25 }):Play()
-			TweenService:Create(LogoStroke, TweenFast, { Transparency = 0.35 }):Play()
+			Stroke.Transparency = 0.3
+			Stroke.Color = activeStroke
+			OuterStroke.Transparency = 0.25
+			LogoStroke.Transparency = 0.35
 		end)
 
 		local DiscordInvite = {}
