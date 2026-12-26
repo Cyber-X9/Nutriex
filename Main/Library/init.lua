@@ -16,7 +16,7 @@ local RunService = Services.RunService
 local CoreGui = Services.CoreGui
 local IsStudio = RunService:IsStudio()
 
-local RepoBase = "https://raw.githubusercontent.com/Nutriex/Nutriex-Library-V3/main/"
+local RepoBase = "https://raw.githubusercontent.com/Cyber-X9/Nutriex/refs/heads/main/Main/Library/"
 local UIAssetId = 86467455075715
 
 local ctx = {
