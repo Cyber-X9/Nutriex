@@ -8,7 +8,7 @@ local Players = Services.Players or game:GetService("Players")
 
 local Library = ctx.Library or {}
 ctx.Library = Library
-Library.Info = Library.Info or { Version = "1.0.0" }
+Library.Info = Library.Info or { Version = "3.0.0" }
 
 local Config = ctx.Config or {}
 local Themes = ctx.Themes or {}
