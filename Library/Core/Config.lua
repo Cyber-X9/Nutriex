@@ -2,7 +2,7 @@ local ctx = ...
 ctx = (type(ctx) == "table") and ctx or {}
 
 local Config = {
-	Release = "Prerelease Beta 6.1",
+	Release = "Nutriex Library V3",
 	Folder = "Nutriex",
 	Options = {},
 	Pro = {
