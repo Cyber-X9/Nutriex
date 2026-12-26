@@ -5,8 +5,8 @@ local Library = ctx.Library or {}
 ctx.Library = Library
 
 local COMPONENT_FILES = {
-       "input",
-       "Slider",
+        "input",
+        "Slider",
 	"Section",
 	"Paragraph",
 	"Button",
@@ -14,7 +14,7 @@ local COMPONENT_FILES = {
 	"Dropdown",
 	"Colorpicker",
 	"Label",
-       "Dividir",
+        "Divider",
 	"Keybind",
 }
 
