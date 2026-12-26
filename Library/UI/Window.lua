@@ -352,33 +352,20 @@ function Library:MakeWindow(Configs)
 			or Enum.HorizontalAlignment.Center
 	end
 
+	-- Sem NutriexBottomSpacer nem sobrescrita agressiva de PaddingBottom:
+	-- o Tab.lua passa a ser o único dono do CanvasSize e do respiro inferior.
 	local function syncContainersPadding(barH)
-		local bottomPad = math.max((barH or getDockHeight(CurrentTabStyle)) + 22, 66)
+		local bottomPad = math.max((barH or getDockHeight(CurrentTabStyle)) - 26, 12)
 		for _, Frame in ipairs(ContainerList) do
 			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
+				local spacer = Frame:FindFirstChild("NutriexBottomSpacer")
+				if spacer then
+					spacer:Destroy()
+				end
+
 				local pad = Frame:FindFirstChildOfClass("UIPadding")
-				if not pad then
-					pad = Instance.new("UIPadding")
-					pad.Parent = Frame
-				end
-				pad.PaddingBottom = UDim.new(0, bottomPad)
-
-				local layout = Frame:FindFirstChildOfClass("UIListLayout")
-				if layout and layout.SortOrder == Enum.SortOrder.LayoutOrder then
-					local spacer = Frame:FindFirstChild("NutriexBottomSpacer")
-					if not spacer then
-						spacer = Instance.new("Frame")
-						spacer.Name = "NutriexBottomSpacer"
-						spacer.BackgroundTransparency = 1
-						spacer.BorderSizePixel = 0
-						spacer.Parent = Frame
-					end
-					spacer.LayoutOrder = 999999
-					spacer.Size = UDim2.new(1, 0, 0, math.max(bottomPad - 12, 24))
-				end
-
-				if layout and Frame.AutomaticCanvasSize == Enum.AutomaticSize.None then
-					Frame.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + bottomPad)
+				if pad then
+					pad.PaddingBottom = UDim.new(0, bottomPad)
 				end
 			end
 		end
