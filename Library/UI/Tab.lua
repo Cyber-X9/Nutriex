@@ -41,6 +41,11 @@ local function getThemeColor3(key, fallback)
 	return fallback
 end
 
+local function computeTabWidth(title, hasIcon)
+	local textBounds = TextService:GetTextSize(tostring(title or "Tab!"), 10, Enum.Font.Ubuntu, Vector2.new(240, 28))
+	return math.clamp((hasIcon and 38 or 24) + textBounds.X + 16, 76, 152)
+end
+
 local function attachTabApi(Window)
 	if type(Window) ~= "table" then return end
 
@@ -57,12 +62,16 @@ local function attachTabApi(Window)
 
 	function Window:SelectTab(tabSelect)
 		if type(tabSelect) == "number" and Library.Tabs[tabSelect] then
-			Library.Tabs[tabSelect].func:Enable()
-		else
-			for _, tabData in pairs(Library.Tabs) do
-				if tabSelect and tabData.Cont == tabSelect.Cont then
-					tabData.func:Enable()
-				end
+			local entry = Library.Tabs[tabSelect]
+			if entry.func and type(entry.func.Enable) == "function" then
+				entry.func:Enable()
+			end
+			return
+		end
+		for _, tabData in pairs(Library.Tabs) do
+			if tabSelect and tabData.Cont == tabSelect.Cont and tabData.func and type(tabData.func.Enable) == "function" then
+				tabData.func:Enable()
+				return
 			end
 		end
 	end
@@ -88,8 +97,8 @@ local function attachTabApi(Window)
 			TIcon = false
 		end
 
-		local textBounds = TextService:GetTextSize(TName, 10, Enum.Font.Ubuntu, Vector2.new(240, 28))
-		local tabWidth = math.clamp((TIcon and 38 or 24) + textBounds.X + 16, 76, 152)
+		local hasIcon = TIcon and true or false
+		local tabWidth = computeTabWidth(TName, hasIcon)
 
 		local isFirst = not FirstTab
 		local withText = currentStyle == "Dock PC + Text"
@@ -122,19 +131,19 @@ local function attachTabApi(Window)
 			BackgroundTransparency = 1,
 			ImageTransparency = isFirst and 0 or 0.35,
 			ImageColor3 = isFirst and activeFg or initText,
-			Visible = TIcon and true or false,
+			Visible = hasIcon,
 			ZIndex = 14
 		}), "Text")
 
 		local LabelTitle = InsertTheme(Create("TextLabel", TabSelect, {
-			Size = TIcon and UDim2.new(1, -34, 1, 0) or UDim2.new(1, -20, 1, 0),
-			Position = UDim2.fromOffset(TIcon and 27 or 10, 0),
+			Size = hasIcon and UDim2.new(1, -34, 1, 0) or UDim2.new(1, -20, 1, 0),
+			Position = UDim2.fromOffset(hasIcon and 27 or 10, 0),
 			BackgroundTransparency = 1,
 			Font = Enum.Font.Ubuntu,
 			Text = TName,
 			TextColor3 = isFirst and activeFg or initText,
 			TextSize = 10,
-			TextXAlignment = TIcon and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
+			TextXAlignment = hasIcon and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
 			TextTransparency = isFirst and 0 or 0.45,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Visible = withText,
@@ -189,6 +198,7 @@ local function attachTabApi(Window)
 			TabLayout
 		}), "ScrollBar")
 
+		local refreshScheduled = false
 		local function refreshCanvasSize()
 			if not Container or not Container.Parent then return end
 			local layoutY = TabLayout.AbsoluteContentSize.Y
@@ -197,12 +207,19 @@ local function attachTabApi(Window)
 			Container.CanvasSize = UDim2.new(0, 0, 0, math.max(totalY, Container.AbsoluteSize.Y))
 		end
 
+		local function scheduleCanvasRefresh()
+			if refreshScheduled then return end
+			refreshScheduled = true
+			task.defer(function()
+				refreshScheduled = false
+				refreshCanvasSize()
+			end)
+		end
+
 		local childSizeConns = {}
 		local function bindChildSize(child)
 			if child:IsA("GuiObject") and not childSizeConns[child] then
-				childSizeConns[child] = child:GetPropertyChangedSignal("Size"):Connect(function()
-					task.defer(refreshCanvasSize)
-				end)
+				childSizeConns[child] = child:GetPropertyChangedSignal("Size"):Connect(scheduleCanvasRefresh)
 			end
 		end
 
@@ -210,28 +227,24 @@ local function attachTabApi(Window)
 			bindChildSize(existing)
 		end
 
-		local layoutConn = TabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-			task.defer(refreshCanvasSize)
-		end)
-		local absSizeConn = Container:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			task.defer(refreshCanvasSize)
-		end)
+		local layoutConn = TabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(scheduleCanvasRefresh)
+		local absSizeConn = Container:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleCanvasRefresh)
 		local addedConn = Container.ChildAdded:Connect(function(child)
 			bindChildSize(child)
-			task.defer(refreshCanvasSize)
+			scheduleCanvasRefresh()
 		end)
 		local removedConn = Container.ChildRemoved:Connect(function(child)
 			if childSizeConns[child] then
 				childSizeConns[child]:Disconnect()
 				childSizeConns[child] = nil
 			end
-			task.defer(refreshCanvasSize)
+			scheduleCanvasRefresh()
 		end)
 
 		table.insert(ContainerList, Container)
 		if isFirst then
 			FadeHolder.Parent = Containers
-			task.defer(refreshCanvasSize)
+			scheduleCanvasRefresh()
 		end
 
 		local Tab = {
@@ -267,7 +280,7 @@ local function attachTabApi(Window)
 			if active then
 				CreateTween({ TabSelect, "BackgroundColor3", currentTheme, 0.16 })
 				CreateTween({ TabSelect, "BackgroundTransparency", 0.06, 0.16 })
-				if TIcon then
+				if hasIcon then
 					LabelIcon.Visible = true
 					CreateTween({ LabelIcon, "ImageColor3", activeFgColor, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0, 0.14 })
@@ -282,7 +295,7 @@ local function attachTabApi(Window)
 			elseif hover then
 				CreateTween({ TabSelect, "BackgroundColor3", currentSurface, 0.14 })
 				CreateTween({ TabSelect, "BackgroundTransparency", 0.45, 0.14 })
-				if TIcon then
+				if hasIcon then
 					LabelIcon.Visible = true
 					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0.15, 0.14 })
@@ -296,7 +309,7 @@ local function attachTabApi(Window)
 				end
 			else
 				CreateTween({ TabSelect, "BackgroundTransparency", 1, 0.14 })
-				if TIcon then
+				if hasIcon then
 					LabelIcon.Visible = true
 					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0.35, 0.14 })
@@ -320,22 +333,22 @@ local function attachTabApi(Window)
 			if destroyed or not TabSelect or not TabSelect.Parent then return end
 			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
 			if Tab.Enabled then
-				refreshCanvasSize()
+				scheduleCanvasRefresh()
 			end
 		end)
 
-		TabSelect.MouseEnter:Connect(function()
+		local enterConn = TabSelect.MouseEnter:Connect(function()
 			isHovering = true
 			if not Tab.Enabled then applyTabVisual(false, true) end
 		end)
-		TabSelect.MouseLeave:Connect(function()
+		local leaveConn = TabSelect.MouseLeave:Connect(function()
 			isHovering = false
 			if not Tab.Enabled then applyTabVisual(false, false) end
 		end)
 
 		local function pulseCanvasRefresh(token)
-			for i = 1, 6 do
-				task.delay(i * 0.05, function()
+			for i = 1, 4 do
+				task.delay(i * 0.06, function()
 					if not destroyed and token == SwitchToken and Tab.Enabled then
 						refreshCanvasSize()
 					end
@@ -343,7 +356,7 @@ local function attachTabApi(Window)
 			end
 		end
 
-		local function Tabs()
+		local function enableTab()
 			if destroyed then return end
 			local now = os.clock()
 			if now - LastSwitch < 0.08 then return end
@@ -369,32 +382,33 @@ local function attachTabApi(Window)
 			CreateTween({ FadeHolder, "GroupTransparency", 0, 0.20 })
 			CreateTween({ FadeHolder, "Position", UDim2.fromOffset(0, 0), 0.22 })
 
-			task.defer(refreshCanvasSize)
+			scheduleCanvasRefresh()
 			pulseCanvasRefresh(currentToken)
 		end
 
-		TabSelect.Activated:Connect(Tabs)
-
+		local activatedConn = TabSelect.Activated:Connect(enableTab)
 		FirstTab = true
 
-		table.insert(Library.Tabs, {
+		local registryEntry = {
 			TabInfo = { Name = TName, Icon = TIcon },
 			func = Tab,
 			Cont = Container
-		})
+		}
+		table.insert(Library.Tabs, registryEntry)
 
-		table.insert(TabEntries, {
+		local tabEntry = {
 			Tab = Tab,
 			TabSelect = TabSelect,
 			LabelIcon = LabelIcon,
 			LabelTitle = LabelTitle,
 			Selected = Selected,
-			HasIcon = TIcon and true or false,
+			HasIcon = hasIcon,
 			DefaultWidth = tabWidth
-		})
+		}
+		table.insert(TabEntries, tabEntry)
 
 		applyTabVisual(Tab.Enabled, false)
-		task.defer(refreshCanvasSize)
+		scheduleCanvasRefresh()
 
 		function Tab:Disable()
 			self.Enabled = false
@@ -416,16 +430,22 @@ local function attachTabApi(Window)
 		end
 
 		function Tab:Enable()
-			Tabs()
+			enableTab()
 		end
 
 		function Tab:SetTitle(newTitle)
 			if type(newTitle) == "string" then
 				TName = newTitle
+				Tab.Name = TName
+				registryEntry.TabInfo.Name = TName
 				LabelTitle.Text = TName
+				tabEntry.DefaultWidth = computeTabWidth(TName, hasIcon)
 				local updatedName = TName:gsub("[%s%W]+", "_")
 				Container.Name = ("Container_%s"):format(updatedName)
 				FadeHolder.Name = ("TabFade_%s"):format(updatedName)
+				if type(state.UpdateLayout) == "function" then
+					task.defer(state.UpdateLayout)
+				end
 			end
 		end
 
@@ -444,7 +464,7 @@ local function attachTabApi(Window)
 				FadeHolder.GroupTransparency = 0
 			end
 			if bool then
-				task.defer(refreshCanvasSize)
+				scheduleCanvasRefresh()
 			end
 		end
 
@@ -457,6 +477,9 @@ local function attachTabApi(Window)
 			if absSizeConn then absSizeConn:Disconnect() end
 			if addedConn then addedConn:Disconnect() end
 			if removedConn then removedConn:Disconnect() end
+			if enterConn then enterConn:Disconnect() end
+			if leaveConn then leaveConn:Disconnect() end
+			if activatedConn then activatedConn:Disconnect() end
 
 			for child, conn in pairs(childSizeConns) do
 				conn:Disconnect()
@@ -466,8 +489,15 @@ local function attachTabApi(Window)
 				if c == Container then table.remove(ContainerList, i) break end
 			end
 			for i, entry in ipairs(TabEntries) do
-				if entry.TabSelect == TabSelect then table.remove(TabEntries, i) break end
+				if entry == tabEntry then table.remove(TabEntries, i) break end
 			end
+			for i = #Library.Tabs, 1, -1 do
+				if Library.Tabs[i] == registryEntry then
+					table.remove(Library.Tabs, i)
+					break
+				end
+			end
+
 			TabSelect:Destroy()
 			FadeHolder:Destroy()
 		end
