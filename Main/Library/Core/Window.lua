@@ -5,9 +5,12 @@ ctx = (type(ctx) == "table") and ctx or {}
 local Services = ctx.Services or {}
 local UserInputService = Services.UserInputService or game:GetService("UserInputService")
 local TweenService = Services.TweenService or game:GetService("TweenService")
-local HttpService = Services.HttpService or game:GetService("HttpService")
 local Players = Services.Players or game:GetService("Players")
 local Helpers = ctx.Helpers or {}
+
+local function isValidSize(sz)
+	return typeof(sz) == "UDim2" and sz.X.Offset > 120 and sz.Y.Offset > 30
+end
 
 local function makeDraggable(bar, targetWindow, dragBar, dragCosmetic, enableTaptic, connections)
 	if not bar or not targetWindow then return end
@@ -16,6 +19,7 @@ local function makeDraggable(bar, targetWindow, dragBar, dragCosmetic, enableTap
 	local dragInput = nil
 	local mouseStart = nil
 	local winStart = nil
+	local activeTween = nil
 
 	local function setBarState(sizeX, alpha)
 		if dragCosmetic and enableTaptic then
@@ -54,8 +58,22 @@ local function makeDraggable(bar, targetWindow, dragBar, dragCosmetic, enableTap
 	table.insert(connections, UserInputService.InputChanged:Connect(function(input)
 		if dragging and input == dragInput then
 			local delta = input.Position - mouseStart
-			local newPos = UDim2.new(winStart.X.Scale, winStart.X.Offset + delta.X, winStart.Y.Scale, winStart.Y.Offset + delta.Y)
-			TweenService:Create(targetWindow, TweenInfo.new(0.35, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), { Position = newPos }):Play()
+			local newPos = UDim2.new(
+				winStart.X.Scale,
+				winStart.X.Offset + delta.X,
+				winStart.Y.Scale,
+				winStart.Y.Offset + delta.Y
+			)
+			if activeTween then
+				activeTween:Cancel()
+			end
+			activeTween = TweenService:Create(
+				targetWindow,
+				TweenInfo.new(0.18, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out),
+				{ Position = newPos }
+			)
+			activeTween:Play()
+
 			if dragBar then
 				dragBar.Position = UDim2.new(newPos.X.Scale, newPos.X.Offset, newPos.Y.Scale, newPos.Y.Offset + 240)
 			end
@@ -92,15 +110,17 @@ local function createWindow(api, hostGui, windowSettings)
 		minSize = UDim2.fromOffset(500, 42)
 	else
 		local vp = camera and camera.ViewportSize or Vector2.new(800, 600)
-		mainSize = UDim2.fromOffset(vp.X - 100, vp.Y - 100)
-		minSize = UDim2.fromOffset(vp.X - 275, 42)
+		mainSize = UDim2.fromOffset(math.max(vp.X - 100, 320), math.max(vp.Y - 100, 240))
+		minSize = UDim2.fromOffset(math.max(vp.X - 275, 220), 42)
 	end
 
 	local main = hostGui.SmartWindow
 	local navigation = main.Navigation
-	local elements = main.Elements.Interactions
-	local loadingFrame = main.LoadingFrame
-	local keySystem = main.KeySystem
+	local elementsParent = main:FindFirstChild("Elements")
+	local elements = elementsParent and elementsParent:FindFirstChild("Interactions") or main.Elements.Interactions
+	local loadingFrame = main:FindFirstChild("LoadingFrame")
+	local keySystem = main:FindFirstChild("KeySystem")
+	local shadowHolder = main.Parent and main.Parent:FindFirstChild("ShadowHolder") or nil
 	local dragBar = hostGui:FindFirstChild("Drag")
 	local dragInteract = dragBar and dragBar:FindFirstChild("Interact") or nil
 	local dragCosmetic = dragBar and dragBar:FindFirstChild("Drag") or nil
@@ -116,6 +136,9 @@ local function createWindow(api, hostGui, windowSettings)
 	}
 
 	local savedSize = mainSize
+	local stateToken = 0
+	local destroyed = false
+
 	local windowApi = {
 		Bind = Enum.KeyCode.K,
 		CurrentTab = nil,
@@ -124,8 +147,59 @@ local function createWindow(api, hostGui, windowSettings)
 		Settings = opts,
 	}
 
+	local function syncShadow()
+		if shadowHolder then
+			shadowHolder.Position = main.Position
+			shadowHolder.Size = main.Size
+		end
+	end
+
+	local function restoreChromeTransparency()
+		if main:FindFirstChild("Line") then
+			TweenService:Create(main.Line, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0 }):Play()
+		end
+		if main:FindFirstChild("Logo") then
+			TweenService:Create(main.Logo, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { ImageTransparency = 0 }):Play()
+		end
+		if main:FindFirstChild("Title") then
+			local t = main.Title:FindFirstChild("Title")
+			local s = main.Title:FindFirstChild("subtitle")
+			if t then TweenService:Create(t, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play() end
+			if s then TweenService:Create(s, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play() end
+		end
+		if navigation and navigation:FindFirstChild("Line") then
+			TweenService:Create(navigation.Line, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0 }):Play()
+		end
+		if elementsParent then
+			elementsParent.Visible = true
+			TweenService:Create(elementsParent, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.08 }):Play()
+		end
+		if main:FindFirstChild("Controls") then
+			for _, ctrl in ipairs(main.Controls:GetChildren()) do
+				if ctrl:IsA("Frame") and ctrl.Name ~= "Theme" then
+					ctrl.Visible = true
+					TweenService:Create(ctrl, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.25 }):Play()
+					if ctrl:FindFirstChild("UIStroke") then
+						TweenService:Create(ctrl.UIStroke, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { Transparency = 0.5 }):Play()
+					end
+					if ctrl:FindFirstChild("ImageLabel") then
+						TweenService:Create(ctrl.ImageLabel, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { ImageTransparency = 0.25 }):Play()
+					end
+				end
+			end
+		end
+	end
+
 	function windowApi:Hide(bind, notif)
-		savedSize = main.Size
+		if destroyed then return end
+		stateToken += 1
+		local token = stateToken
+
+		if isValidSize(main.Size) then
+			savedSize = main.Size
+		end
+		windowApi.State = false
+
 		if notif and ctx.Notifications then
 			local keyName = tostring(bind):gsub("^Enum%.KeyCode%.", "")
 			ctx.Notifications.Dispatch(api, hostGui, {
@@ -134,50 +208,120 @@ local function createWindow(api, hostGui, windowSettings)
 				Icon = "visibility_off",
 			})
 		end
-		TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { BackgroundTransparency = 1 }):Play()
-		task.delay(0.28, function()
-			main.Size = UDim2.new()
-			if main.Parent and main.Parent:FindFirstChild("ShadowHolder") then
-				main.Parent.ShadowHolder.Visible = false
-			end
+
+		TweenService:Create(main, TweenInfo.new(0.25, Enum.EasingStyle.Exponential), { BackgroundTransparency = 1 }):Play()
+
+		task.delay(0.26, function()
+			if destroyed or token ~= stateToken then return end
 			main.Visible = false
-			windowApi.State = false
+			main.Size = UDim2.new()
+			if elementsParent then
+				elementsParent.Visible = false
+			end
+			if shadowHolder then
+				shadowHolder.Visible = false
+			end
+			syncShadow()
 		end)
 	end
 
 	function windowApi:Unhide()
-		main.Size = savedSize
-		main.Visible = true
-		if main.Parent and main.Parent:FindFirstChild("ShadowHolder") then
-			main.Parent.ShadowHolder.Visible = true
-		end
-		TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.2 }):Play()
+		if destroyed then return end
+		stateToken += 1
 		windowApi.State = true
+
+		local targetSize = isValidSize(savedSize) and savedSize or mainSize
+		main.Visible = true
+		main.Size = targetSize
+
+		if navigation then
+			navigation.Visible = true
+			if navigation.Size.X.Offset <= 60 then
+				navigation.Size = UDim2.new(navigation.Size.X.Scale, 205, navigation.Size.Y.Scale, navigation.Size.Y.Offset)
+			end
+		end
+
+		if elementsParent then
+			elementsParent.Visible = true
+			if navigation and navigation.Size.X.Offset > 60 then
+				elementsParent.Size = UDim2.new(1, -205, elementsParent.Size.Y.Scale, elementsParent.Size.Y.Offset)
+			end
+		end
+
+		if shadowHolder then
+			shadowHolder.Visible = true
+		end
+		syncShadow()
+
+		if dragBar then
+			dragBar.Visible = not windowApi.Size
+			dragBar.Position = UDim2.new(main.Position.X.Scale, main.Position.X.Offset, main.Position.Y.Scale, main.Position.Y.Offset + 240)
+		end
+
+		restoreChromeTransparency()
+		TweenService:Create(main, TweenInfo.new(0.28, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.2,
+			Size = targetSize,
+		}):Play()
 	end
 
 	function windowApi:Maximize()
-		main.Controls.ToggleSize.ImageLabel.Image = "rbxassetid://10137941941"
-		main.Elements.Visible = true
-		navigation.Visible = true
-		TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { Size = mainSize }):Play()
+		if destroyed then return end
+		windowApi.Size = false
+		savedSize = mainSize
+
+		if main:FindFirstChild("Controls") and main.Controls:FindFirstChild("ToggleSize") then
+			main.Controls.ToggleSize.ImageLabel.Image = "rbxassetid://10137941941"
+		end
+		if elementsParent then
+			elementsParent.Visible = true
+			elementsParent.Size = UDim2.new(1, -205, 1, elementsParent.Size.Y.Offset)
+		end
+		if navigation then
+			navigation.Visible = true
+			navigation.Size = UDim2.new(navigation.Size.X.Scale, 205, navigation.Size.Y.Scale, navigation.Size.Y.Offset)
+		end
+		if shadowHolder then
+			shadowHolder.Visible = true
+		end
+
+		local tw = TweenService:Create(main, TweenInfo.new(0.28, Enum.EasingStyle.Exponential), { Size = mainSize })
+		tw.Completed:Once(syncShadow)
+		tw:Play()
 	end
 
 	function windowApi:Minimize()
-		main.Controls.ToggleSize.ImageLabel.Image = "rbxassetid://11036884234"
-		main.Elements.Visible = false
-		navigation.Visible = false
-		TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { Size = minSize }):Play()
+		if destroyed then return end
+		windowApi.Size = true
+		if isValidSize(main.Size) then
+			savedSize = main.Size
+		end
+
+		if main:FindFirstChild("Controls") and main.Controls:FindFirstChild("ToggleSize") then
+			main.Controls.ToggleSize.ImageLabel.Image = "rbxassetid://11036884234"
+		end
+		if elementsParent then
+			elementsParent.Visible = false
+		end
+		if navigation then
+			navigation.Visible = false
+		end
+
+		local tw = TweenService:Create(main, TweenInfo.new(0.28, Enum.EasingStyle.Exponential), { Size = minSize })
+		tw.Completed:Once(syncShadow)
+		tw:Play()
 	end
 
 	function windowApi:Destroy()
+		if destroyed then return end
+		destroyed = true
+		stateToken += 1
+
 		for _, fn in ipairs(refs.Cleanups) do
 			pcall(fn)
 		end
 		for _, conn in ipairs(refs.Connections) do
 			pcall(function() conn:Disconnect() end)
-		end
-		if ctx.Blur and ctx.Blur.ClearAll then
-			pcall(ctx.Blur.ClearAll)
 		end
 		if hostGui and hostGui.Parent then
 			hostGui:Destroy()
@@ -191,19 +335,13 @@ local function createWindow(api, hostGui, windowSettings)
 	main.Visible = true
 	main.BackgroundTransparency = 1
 	main.Size = UDim2.fromOffset(mainSize.X.Offset - 70, mainSize.Y.Offset - 55)
+	syncShadow()
 
-	if main.Parent and main.Parent:FindFirstChild("ShadowHolder") then
-		main.Parent.ShadowHolder.Size = main.Size
-		table.insert(refs.Connections, main:GetPropertyChangedSignal("Position"):Connect(function()
-			main.Parent.ShadowHolder.Position = main.Position
-		end))
-		table.insert(refs.Connections, main:GetPropertyChangedSignal("Size"):Connect(function()
-			main.Parent.ShadowHolder.Size = main.Size
-		end))
-	end
+	table.insert(refs.Connections, main:GetPropertyChangedSignal("Position"):Connect(syncShadow))
+	table.insert(refs.Connections, main:GetPropertyChangedSignal("Size"):Connect(syncShadow))
 
 	local localPlayer = Players.LocalPlayer
-	if localPlayer then
+	if localPlayer and navigation and navigation:FindFirstChild("Player") then
 		pcall(function()
 			navigation.Player.icon.ImageLabel.Image = Players:GetUserThumbnailAsync(
 				localPlayer.UserId,
@@ -215,18 +353,16 @@ local function createWindow(api, hostGui, windowSettings)
 		navigation.Player.TextLabel.Text = localPlayer.Name
 	end
 
-	for _, ctrl in ipairs(main.Controls:GetChildren()) do
-		if ctrl:IsA("GuiObject") then ctrl.Visible = false end
+	if main:FindFirstChild("Controls") then
+		for _, ctrl in ipairs(main.Controls:GetChildren()) do
+			if ctrl:IsA("GuiObject") then ctrl.Visible = false end
+		end
 	end
 
 	hostGui.Enabled = true
-	local blurHandle = ctx.Blur and ctx.Blur.Attach and ctx.Blur.Attach(main) or nil
-	if blurHandle then
-		table.insert(refs.Cleanups, blurHandle.Destroy)
-	end
 
-	-- KeySystem opcional (mantido simples e seguro, sem game:Shutdown)
-	if opts.KeySystem then
+	-- KeySystem opcional
+	if opts.KeySystem and keySystem then
 		local ks = kwargify({
 			Title = opts.Name,
 			Subtitle = "Key System",
@@ -264,8 +400,8 @@ local function createWindow(api, hostGui, windowSettings)
 			windowApi:Destroy()
 		end))
 
-		repeat task.wait(0.05) until unlocked or not hostGui.Parent
-		if not hostGui.Parent then return windowApi end
+		repeat task.wait(0.05) until unlocked or not hostGui.Parent or destroyed
+		if not hostGui.Parent or destroyed then return windowApi end
 	end
 
 	if opts.LoadingEnabled and loadingFrame then
@@ -279,10 +415,13 @@ local function createWindow(api, hostGui, windowSettings)
 		loadingFrame.Visible = false
 	end
 
-	TweenService:Create(main, TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+	restoreChromeTransparency()
+	local openTween = TweenService:Create(main, TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
 		BackgroundTransparency = 0.2,
 		Size = mainSize,
-	}):Play()
+	})
+	openTween.Completed:Once(syncShadow)
+	openTween:Play()
 
 	makeDraggable(main:FindFirstChild("Drag"), main, dragBar, dragCosmetic, false, refs.Connections)
 	if hostGui:FindFirstChild("MobileSupport") then
