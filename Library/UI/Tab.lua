@@ -200,12 +200,14 @@ local function attachTabApi(Window)
 
 		local refreshScheduled = false
 		local function refreshCanvasSize()
-			if not Container or not Container.Parent then return end
-			local layoutY = TabLayout.AbsoluteContentSize.Y
-			local padY = TabPadding.PaddingTop.Offset + TabPadding.PaddingBottom.Offset
-			local totalY = layoutY + padY + 8
-			Container.CanvasSize = UDim2.new(0, 0, 0, math.max(totalY, Container.AbsoluteSize.Y))
-		end
+	if not Container or not Container.Parent then return end
+	local layoutY = TabLayout.AbsoluteContentSize.Y
+	local padY = TabPadding.PaddingTop.Offset + TabPadding.PaddingBottom.Offset
+	local dockClearance = 18
+	local totalY = layoutY + padY + dockClearance
+	Container.CanvasSize = UDim2.new(0, 0, 0, math.max(totalY, Container.AbsoluteSize.Y))
+end
+
 
 		local function scheduleCanvasRefresh()
 			if refreshScheduled then return end
