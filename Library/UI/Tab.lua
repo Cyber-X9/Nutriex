@@ -156,11 +156,11 @@ local function attachTabApi(Window)
 		})
 
 		local TabPadding = Create("UIPadding", {
-	       PaddingLeft = UDim.new(0, 10),
-	       PaddingRight = UDim.new(0, 12),
-           PaddingTop = UDim.new(0, 8),
-           PaddingBottom = UDim.new(0, 12)
-         })
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 12),
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 20)
+		})
 
 		local TabLayout = Create("UIListLayout", {
 			Padding = UDim.new(0, 6),
@@ -199,20 +199,34 @@ local function attachTabApi(Window)
 		}), "ScrollBar")
 
 		local refreshScheduled = false
-local function refreshCanvasSize()
-	if not Container or not Container.Parent then return end
-	local layoutY = TabLayout.AbsoluteContentSize.Y
-	local padY = TabPadding.PaddingTop.Offset + TabPadding.PaddingBottom.Offset
-	local contentH = layoutY + padY
-	local viewH = Container.AbsoluteSize.Y
+		local function refreshCanvasSize()
+			if not Container or not Container.Parent then return end
 
-	if contentH <= viewH then
-		Container.CanvasSize = UDim2.new(0, 0, 0, 0)
-		Container.CanvasPosition = Vector2.zero
-	else
-		Container.CanvasSize = UDim2.new(0, 0, 0, contentH + 6)
-	end
-end
+			local layoutY = TabLayout.AbsoluteContentSize.Y
+			local maxBottomY = layoutY
+
+			for _, desc in ipairs(Container:GetDescendants()) do
+				if desc:IsA("GuiObject") and desc.Visible then
+					local relTop = desc.AbsolutePosition.Y - Container.AbsolutePosition.Y + Container.CanvasPosition.Y
+					local bottom = relTop + desc.AbsoluteSize.Y
+					if bottom > maxBottomY then
+						maxBottomY = bottom
+					end
+				end
+			end
+
+			local contentY = math.max(layoutY, maxBottomY)
+			local padY = TabPadding.PaddingTop.Offset + TabPadding.PaddingBottom.Offset
+			local viewH = Container.AbsoluteSize.Y
+
+			-- Só ativa scroll quando há overflow real, evitando barra grande em abas curtas.
+			if viewH <= 0 or (contentY + TabPadding.PaddingTop.Offset + 4) <= viewH then
+				Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+				Container.CanvasPosition = Vector2.zero
+			else
+				Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + 14)
+			end
+		end
 
 		local function scheduleCanvasRefresh()
 			if refreshScheduled then return end
@@ -224,26 +238,28 @@ end
 		end
 
 		local childSizeConns = {}
-		local function bindChildSize(child)
-			if child:IsA("GuiObject") and not childSizeConns[child] then
-				childSizeConns[child] = child:GetPropertyChangedSignal("Size"):Connect(scheduleCanvasRefresh)
+		local function bindDescendantSize(inst)
+			if inst:IsA("GuiObject") and not childSizeConns[inst] then
+				childSizeConns[inst] = inst:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleCanvasRefresh)
+			elseif inst:IsA("UIListLayout") and not childSizeConns[inst] then
+				childSizeConns[inst] = inst:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(scheduleCanvasRefresh)
 			end
 		end
 
-		for _, existing in ipairs(Container:GetChildren()) do
-			bindChildSize(existing)
+		for _, existing in ipairs(Container:GetDescendants()) do
+			bindDescendantSize(existing)
 		end
 
 		local layoutConn = TabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(scheduleCanvasRefresh)
 		local absSizeConn = Container:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleCanvasRefresh)
-		local addedConn = Container.ChildAdded:Connect(function(child)
-			bindChildSize(child)
+		local addedConn = Container.DescendantAdded:Connect(function(desc)
+			bindDescendantSize(desc)
 			scheduleCanvasRefresh()
 		end)
-		local removedConn = Container.ChildRemoved:Connect(function(child)
-			if childSizeConns[child] then
-				childSizeConns[child]:Disconnect()
-				childSizeConns[child] = nil
+		local removedConn = Container.DescendantRemoving:Connect(function(desc)
+			if childSizeConns[desc] then
+				childSizeConns[desc]:Disconnect()
+				childSizeConns[desc] = nil
 			end
 			scheduleCanvasRefresh()
 		end)
@@ -383,11 +399,10 @@ end
 			FadeHolder.Parent = Containers
 			Container.CanvasPosition = Vector2.new(0, 0)
 			FadeHolder.GroupTransparency = 1
-			FadeHolder.Position = UDim2.fromOffset(0, 8)
+			FadeHolder.Position = UDim2.fromOffset(0, 0)
 
 			applyTabVisual(true, false)
 			CreateTween({ FadeHolder, "GroupTransparency", 0, 0.20 })
-			CreateTween({ FadeHolder, "Position", UDim2.fromOffset(0, 0), 0.22 })
 
 			scheduleCanvasRefresh()
 			pulseCanvasRefresh(currentToken)
@@ -425,7 +440,6 @@ end
 
 			if FadeHolder.Parent == Containers then
 				CreateTween({ FadeHolder, "GroupTransparency", 1, 0.14 })
-				CreateTween({ FadeHolder, "Position", UDim2.fromOffset(0, -4), 0.14 })
 			end
 
 			task.delay(0.16, function()
