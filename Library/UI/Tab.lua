@@ -199,15 +199,20 @@ local function attachTabApi(Window)
 		}), "ScrollBar")
 
 		local refreshScheduled = false
-		local function refreshCanvasSize()
+local function refreshCanvasSize()
 	if not Container or not Container.Parent then return end
 	local layoutY = TabLayout.AbsoluteContentSize.Y
 	local padY = TabPadding.PaddingTop.Offset + TabPadding.PaddingBottom.Offset
-	local dockClearance = 18
-	local totalY = layoutY + padY + dockClearance
-	Container.CanvasSize = UDim2.new(0, 0, 0, math.max(totalY, Container.AbsoluteSize.Y))
-end
+	local contentH = layoutY + padY
+	local viewH = Container.AbsoluteSize.Y
 
+	if contentH <= viewH then
+		Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+		Container.CanvasPosition = Vector2.zero
+	else
+		Container.CanvasSize = UDim2.new(0, 0, 0, contentH + 12)
+	end
+end
 
 		local function scheduleCanvasRefresh()
 			if refreshScheduled then return end
