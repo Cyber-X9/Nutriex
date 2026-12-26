@@ -1,73 +1,68 @@
+-- Components/Paragraph.lua
 local ctx = ...
 ctx = (type(ctx) == "table") and ctx or {}
 
-local Library = ctx.Library or {}
-ctx.Library = Library
-
-local Signals = ctx.Signals or {}
-local Elements = ctx.Elements or {}
-
-local Funcs = Signals.Funcs or {}
-
-local ButtonFrame = Elements.ButtonFrame
-local GetStr = Elements.GetStr
-
-local function hyperStr(val)
-	if type(GetStr) == "function" then
-		return GetStr(val)
+local function buildParagraph(sectionApi, refs, paragraphSettings)
+	local Services = ctx.Services or {}
+	local TweenService = Services.TweenService or game:GetService("TweenService")
+	local Helpers = ctx.Helpers or {}
+	local kwargify = Helpers.Kwargify or function(d, p) return p or d end
+	local tween = Helpers.Tween or function(obj, goal, cb, info)
+		local tw = TweenService:Create(obj, info or TweenInfo.new(0.3, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), goal)
+		if cb then tw.Completed:Once(cb) end
+		tw:Play()
+		return tw
 	end
-	return tostring(val or "")
+
+	local template = refs.Elements and refs.Elements:FindFirstChild("Template")
+	local src = template and template:FindFirstChild("Paragraph")
+	if not src or not sectionApi.Container then return nil end
+
+	local opts = kwargify({
+		Title = "Paragraph",
+		Text = "",
+	}, paragraphSettings)
+
+	local para = src:Clone()
+	para.Title.Text = tostring(opts.Title)
+	para.Text.Text = tostring(opts.Text)
+	para.BackgroundTransparency = 1
+	para.UIStroke.Transparency = 1
+	para.Title.TextTransparency = 1
+	para.Text.TextTransparency = 1
+	para.Visible = true
+	para.Parent = sectionApi.Container
+
+	TweenService:Create(para, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(para.UIStroke, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { Transparency = 0.5 }):Play()
+	TweenService:Create(para.Title, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+	TweenService:Create(para.Text, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+
+	local api = { Settings = opts }
+
+	function api:Update()
+		para.Text.Size = UDim2.new(para.Text.Size.X.Scale, para.Text.Size.X.Offset, 0, math.huge)
+		local h = para.Text.TextBounds.Y
+		para.Text.Size = UDim2.new(para.Text.Size.X.Scale, para.Text.Size.X.Offset, 0, h)
+		tween(para, { Size = UDim2.new(para.Size.X.Scale, para.Size.X.Offset, 0, h + 40) })
+	end
+
+	function api:Set(nextSettings)
+		opts = kwargify({ Title = opts.Title, Text = opts.Text }, nextSettings)
+		api.Settings = opts
+		para.Title.Text = tostring(opts.Title)
+		para.Text.Text = tostring(opts.Text)
+		api:Update()
+	end
+
+	function api:Destroy()
+		if para.Parent then para:Destroy() end
+	end
+
+	api:Update()
+	return api
 end
 
-local ParagraphComponent = {}
-
-function ParagraphComponent.AttachTab(Tab, _)
-	if type(Tab) ~= "table" then return end
-
-	local tabState = Tab._State or {}
-	local Container = tabState.Container or Tab.Cont
-	if not Container or type(ButtonFrame) ~= "function" then return end
-
-	function Tab:AddParagraph(Configs)
-		Configs = Configs or {}
-		local PName = hyperStr(Configs[1] or Configs.Title or Configs.Name or "Paragraph")
-		local PDesc = hyperStr(Configs[2] or Configs.Text or Configs.Desc or Configs.Description or "")
-		local Frame, LabelFunc = ButtonFrame(Container, PName, PDesc, UDim2.new(1, -16))
-
-		local Paragraph = {}
-		function Paragraph:Visible(...)
-			if Funcs and type(Funcs.ToggleVisible) == "function" then
-				Funcs:ToggleVisible(Frame, ...)
-			elseif Frame then
-				Frame.Visible = not Frame.Visible
-			end
-		end
-		function Paragraph:Destroy()
-			if Frame and Frame.Parent then
-				Frame:Destroy()
-			end
-		end
-		function Paragraph:SetTitle(Val)
-			if LabelFunc and type(LabelFunc.SetTitle) == "function" then
-				LabelFunc:SetTitle(hyperStr(Val))
-			end
-		end
-		function Paragraph:SetDesc(Val)
-			if LabelFunc and type(LabelFunc.SetDesc) == "function" then
-				LabelFunc:SetDesc(hyperStr(Val))
-			end
-		end
-		function Paragraph:Set(Val1, Val2)
-			if Val1 and Val2 then
-				Paragraph:SetTitle(Val1)
-				Paragraph:SetDesc(Val2)
-			elseif Val1 then
-				Paragraph:SetDesc(Val1)
-			end
-		end
-		return Paragraph
-	end
-end
-
-ParagraphComponent.Attach = ParagraphComponent.AttachTab
-return ParagraphComponent
+ctx.ComponentBuilders = ctx.ComponentBuilders or {}
+ctx.ComponentBuilders.CreateParagraph = buildParagraph
+return buildParagraph
