@@ -352,20 +352,13 @@ function Library:MakeWindow(Configs)
 			or Enum.HorizontalAlignment.Center
 	end
 
-	-- Sem NutriexBottomSpacer nem sobrescrita agressiva de PaddingBottom:
-	-- o Tab.lua passa a ser o único dono do CanvasSize e do respiro inferior.
-	local function syncContainersPadding(barH)
-		local bottomPad = math.max((barH or getDockHeight(CurrentTabStyle)) - 26, 12)
+	-- Remove spacer residual e evita duplicar o cálculo de CanvasSize do Tab.lua.
+	local function syncContainersPadding()
 		for _, Frame in ipairs(ContainerList) do
 			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
 				local spacer = Frame:FindFirstChild("NutriexBottomSpacer")
 				if spacer then
 					spacer:Destroy()
-				end
-
-				local pad = Frame:FindFirstChildOfClass("UIPadding")
-				if pad then
-					pad.PaddingBottom = UDim.new(0, bottomPad)
 				end
 			end
 		end
@@ -395,18 +388,15 @@ function Library:MakeWindow(Configs)
 		Containers.Position = UDim2.new(0, 0, 0, topH)
 		Containers.Size = UDim2.new(1, 0, 1, -(topH + barH + 6))
 
-		syncContainersPadding(barH)
-		for _, Frame in ipairs(ContainerList) do
-			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
-				local canvasH = (Frame.AutomaticCanvasSize == Enum.AutomaticSize.Y)
-					and Frame.AbsoluteCanvasSize.Y
-					or Frame.CanvasSize.Y.Offset
-				local maxY = math.max(0, canvasH - Frame.AbsoluteSize.Y)
-				if Frame.CanvasPosition.Y > maxY then
-					Frame.CanvasPosition = Vector2.new(Frame.CanvasPosition.X, maxY)
-				end
+		syncContainersPadding()
+
+		for _, tabData in ipairs(Library.Tabs or {}) do
+			local fn = tabData and tabData.func and tabData.func.RefreshCanvas
+			if type(fn) == "function" then
+				pcall(fn)
 			end
 		end
+
 		task.defer(syncDockAlignment)
 	end
 
