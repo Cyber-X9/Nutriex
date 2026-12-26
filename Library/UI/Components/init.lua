@@ -13,9 +13,8 @@ local COMPONENT_FILES = {
 	"Toggle",
 	"Dropdown",
 	"Colorpicker",
-	"ProgressBar",
+	"Label",
 	"Keybind",
-	"DiscordInvite",
 }
 
 local loadedModules = {}
