@@ -14,6 +14,7 @@ local COMPONENT_FILES = {
 	"Dropdown",
 	"Colorpicker",
 	"Label",
+       "Dividir",
 	"Keybind",
 }
 
