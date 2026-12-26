@@ -1,4 +1,4 @@
-local DEFAULT_REPO_BASE = "https://raw.githubusercontent.com/Cyber-X9/Nutriex/refs/heads/main/Library"
+local DEFAULT_REPO_BASE = "https://raw.githubusercontent.com/Cyber-X9/Nutriex/refs/heads/Main/Library"
 local CACHE_KEY = "__NUTRIEX_LIBRARY_CACHE__"
 local RAW_CACHE_KEY = "__NUTRIEX_RAW_CACHE__"
 local FORCE_RELOAD_KEY = "__NUTRIEX_FORCE_RELOAD__"
