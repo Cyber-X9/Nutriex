@@ -1,187 +1,162 @@
+-- Components/Toggle.lua
 local ctx = ...
 ctx = (type(ctx) == "table") and ctx or {}
 
-local Library = ctx.Library or {}
-ctx.Library = Library
-
-local Config = ctx.Config or {}
-local Signals = ctx.Signals or {}
-local Themes = ctx.Themes or {}
-local Elements = ctx.Elements or {}
-
-local Flags = Config.Flags or Library.Flags or {}
-local Funcs = Signals.Funcs or {}
-
-local Create = Elements.Create
-local Make = Elements.Make
-local CreateTween = Elements.CreateTween
-local ButtonFrame = Elements.ButtonFrame
-local GetStr = Elements.GetStr
-local InsertTheme = Themes.InsertTheme or function(inst) return inst end
-
-local function hyperStr(val)
-	if type(GetStr) == "function" then
-		return GetStr(val)
+local function buildToggle(sectionApi, refs, toggleSettings, flag)
+	local Services = ctx.Services or {}
+	local TweenService = Services.TweenService or game:GetService("TweenService")
+	local Helpers = ctx.Helpers or {}
+	local kwargify = Helpers.Kwargify or function(d, p) return p or d end
+	local tween = Helpers.Tween or function(obj, goal, cb, info)
+		local tw = TweenService:Create(obj, info or TweenInfo.new(0.3, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), goal)
+		if cb then tw.Completed:Once(cb) end
+		tw:Play()
+		return tw
 	end
-	return tostring(val or "")
-end
 
-local function getCurrentTheme()
-	if type(Themes.GetCurrentTheme) == "function" then
-		return Themes.GetCurrentTheme()
+	local template = refs.Elements and refs.Elements:FindFirstChild("Template")
+	if not template or not sectionApi.Container then return nil end
+
+	local opts = kwargify({
+		Name = "Toggle",
+		Description = nil,
+		CurrentValue = false,
+		Callback = function(_) end,
+	}, toggleSettings)
+
+	local hasDesc = type(opts.Description) == "string" and opts.Description ~= ""
+	local src = hasDesc and template:FindFirstChild("ToggleDesc") or template:FindFirstChild("Toggle")
+	if not src then return nil end
+
+	local toggle = src:Clone()
+	toggle.Name = tostring(opts.Name) .. " - Toggle"
+	toggle.Title.Text = tostring(opts.Name)
+	toggle.Title.TextTransparency = 1
+	toggle.BackgroundTransparency = 1
+	toggle.UIStroke.Transparency = 1
+	if hasDesc and toggle:FindFirstChild("Desc") then
+		toggle.Desc.Text = opts.Description
+		toggle.Desc.TextTransparency = 1
 	end
-	return (Library.Themes and Library.Themes.Darker) or {}
-end
+	toggle.Visible = true
+	toggle.Parent = sectionApi.Container
 
-local function getThemeColor3(key, fallback)
-	if type(Themes.GetThemeColor3) == "function" then
-		return Themes.GetThemeColor3(key, fallback)
+	TweenService:Create(toggle, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.5 }):Play()
+	TweenService:Create(toggle.UIStroke, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { Transparency = 0.5 }):Play()
+	TweenService:Create(toggle.Title, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+	if hasDesc and toggle:FindFirstChild("Desc") then
+		TweenService:Create(toggle.Desc, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
 	end
-	local theme = getCurrentTheme()
-	local val = theme and theme[key]
-	if typeof(val) == "Color3" then return val end
-	if typeof(val) == "ColorSequence" and #val.Keypoints > 0 then return val.Keypoints[1].Value end
-	return fallback
-end
 
-local function CheckFlag(name)
-	if type(Config.CheckFlag) == "function" then
-		return Config.CheckFlag(name)
-	end
-	return type(name) == "string" and Flags[name] ~= nil
-end
+	local api = { IgnoreConfig = false, Class = "Toggle", CurrentValue = opts.CurrentValue }
+	local conns = {}
 
-local function GetFlag(name)
-	if type(Config.GetFlag) == "function" then
-		return Config.GetFlag(name)
-	end
-	return type(name) == "string" and Flags[name]
-end
-
-local function SetFlag(flag, value)
-	if type(Config.SetFlag) == "function" then
-		Config.SetFlag(flag, value)
-	elseif flag then
-		Flags[flag] = value
-	end
-end
-
-local ToggleComponent = {}
-
-function ToggleComponent.AttachTab(Tab, Window)
-	if type(Tab) ~= "table" then return end
-
-	local tabState = Tab._State or {}
-	local Container = tabState.Container or Tab.Cont
-	if not Container then return end
-
-	local winState = (type(Window) == "table" and Window._State) or {}
-	local registerThemeRefresher = winState.RegisterThemeRefresher or function() end
-
-	function Tab:AddToggle(Configs)
-		Configs = Configs or {}
-		local TName = hyperStr(Configs[1] or Configs.Name or Configs.Title or "Toggle")
-		local TDesc = hyperStr(Configs.Desc or Configs.Description or "")
-		local Callback = Funcs:GetCallback(Configs, 3)
-		local Flag = Configs[4] or Configs.Flag or false
-		local Default = Configs[2] or Configs.Default or false
-		if CheckFlag(Flag) then Default = GetFlag(Flag) end
-
-		local Button, LabelFunc = ButtonFrame(Container, TName, TDesc, UDim2.new(1, -56))
-
-		local ToggleHolder = InsertTheme(Create("Frame", Button, {
-			Size = UDim2.new(0, 40, 0, 20),
-			Position = UDim2.new(1, -10, 0.5, 0),
-			AnchorPoint = Vector2.new(1, 0.5),
-			BackgroundColor3 = getThemeColor3("Color Stroke", Color3.fromRGB(35, 35, 35)),
-			BackgroundTransparency = 0.15
-		}), "Stroke")
-		Make("Corner", ToggleHolder, UDim.new(1, 0))
-
-		local Slider = Create("Frame", ToggleHolder, {
-			BackgroundTransparency = 1,
-			Size = UDim2.new(1, -6, 1, -6),
-			Position = UDim2.new(0.5, 0, 0.5, 0),
-			AnchorPoint = Vector2.new(0.5, 0.5)
-		})
-
-		local ToggleKnob = InsertTheme(Create("Frame", Slider, {
-			Size = UDim2.new(0, 14, 0, 14),
-			Position = UDim2.new(0, 0, 0.5, 0),
-			AnchorPoint = Vector2.new(0, 0.5),
-			BackgroundColor3 = getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242))
-		}), "Theme")
-		Make("Corner", ToggleKnob, UDim.new(1, 0))
-
-		local ToggleToken = 0
-		local function SetToggle(Val, silent)
-			ToggleToken += 1
-			local token = ToggleToken
-			Default = Val == true
-			SetFlag(Flag, Default)
-			if not silent then
-				Funcs:FireCallback(Callback, Default)
+	local function applyVisual(bool)
+		local sw = toggle:FindFirstChild("toggle")
+		if not sw then return end
+		if bool then
+			if sw:FindFirstChild("color") then sw.color.Enabled = true end
+			tween(sw, { BackgroundTransparency = 0 })
+			if sw:FindFirstChild("UIStroke") then
+				if sw.UIStroke:FindFirstChild("color") then sw.UIStroke.color.Enabled = true end
+				tween(sw.UIStroke, { Color = Color3.fromRGB(255, 255, 255) })
 			end
-
-			local activeTheme = getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242))
-			local activeStroke = getThemeColor3("Color Stroke", Color3.fromRGB(35, 35, 35))
-			local activeText = getThemeColor3("Color Text", Color3.fromRGB(255, 255, 255))
-
-			if Default then
-				CreateTween({ ToggleHolder, "BackgroundColor3", activeTheme, 0.2 })
-				CreateTween({ ToggleHolder, "BackgroundTransparency", 0.72, 0.2 })
-				CreateTween({ ToggleKnob, "BackgroundColor3", activeText, 0.18 })
-				CreateTween({ ToggleKnob, "BackgroundTransparency", 0, 0.18 })
-				CreateTween({ ToggleKnob, "Size", UDim2.new(0, 18, 0, 14), 0.12 })
-				CreateTween({ ToggleKnob, "Position", UDim2.new(1, 0, 0.5, 0), 0.22 })
-				CreateTween({ ToggleKnob, "AnchorPoint", Vector2.new(1, 0.5), 0.2 })
-			else
-				CreateTween({ ToggleHolder, "BackgroundColor3", activeStroke, 0.2 })
-				CreateTween({ ToggleHolder, "BackgroundTransparency", 0.15, 0.2 })
-				CreateTween({ ToggleKnob, "BackgroundColor3", activeTheme, 0.18 })
-				CreateTween({ ToggleKnob, "BackgroundTransparency", 0.55, 0.18 })
-				CreateTween({ ToggleKnob, "Size", UDim2.new(0, 18, 0, 14), 0.12 })
-				CreateTween({ ToggleKnob, "Position", UDim2.new(0, 0, 0.5, 0), 0.22 })
-				CreateTween({ ToggleKnob, "AnchorPoint", Vector2.new(0, 0.5), 0.2 })
+			if sw:FindFirstChild("val") then
+				tween(sw.val, {
+					BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+					Position = UDim2.new(1, -23, 0.5, 0),
+					BackgroundTransparency = 0.45,
+				})
 			end
+		else
+			if sw:FindFirstChild("color") then sw.color.Enabled = false end
+			if sw:FindFirstChild("UIStroke") then
+				if sw.UIStroke:FindFirstChild("color") then sw.UIStroke.color.Enabled = false end
+				sw.UIStroke.Color = Color3.fromRGB(97, 97, 97)
+			end
+			tween(sw, { BackgroundTransparency = 1 })
+			if sw:FindFirstChild("val") then
+				tween(sw.val, {
+					BackgroundColor3 = Color3.fromRGB(97, 97, 97),
+					Position = UDim2.new(0, 5, 0.5, 0),
+					BackgroundTransparency = 0,
+				})
+			end
+		end
+	end
 
-			task.delay(0.14, function()
-				if token == ToggleToken and ToggleKnob and ToggleKnob.Parent then
-					CreateTween({ ToggleKnob, "Size", UDim2.new(0, 14, 0, 14), 0.16 })
-				end
+	local function fireCallback(val)
+		local ok, err = pcall(opts.Callback, val)
+		if not ok then
+			local origBg = toggle.BackgroundColor3
+			toggle.BackgroundColor3 = Color3.fromRGB(85, 0, 0)
+			toggle.BackgroundTransparency = 0
+			toggle.Title.Text = "Callback Error"
+			warn("[Nutriex V3] " .. tostring(opts.Name) .. " toggle error: " .. tostring(err))
+			task.delay(0.5, function()
+				if not toggle.Parent then return end
+				toggle.Title.Text = tostring(opts.Name)
+				toggle.BackgroundColor3 = origBg
+				TweenService:Create(toggle, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.5 }):Play()
 			end)
 		end
-
-		registerThemeRefresher(function()
-			if ToggleHolder and ToggleHolder.Parent then
-				SetToggle(Default, true)
-			end
-		end)
-
-		task.defer(SetToggle, Default, false)
-		Button.Activated:Connect(function() SetToggle(not Default, false) end)
-
-		local ToggleApi = {}
-		function ToggleApi:Visible(...) Funcs:ToggleVisible(Button, ...) end
-		function ToggleApi:Destroy() ToggleToken += 1; Button:Destroy() end
-		function ToggleApi:Callback(...)
-			local extra = { ... }
-			if #extra > 0 then Funcs:InsertCallback(Callback, table.unpack(extra)) end
-		end
-		function ToggleApi:Set(Val1, Val2)
-			if type(Val1) == "string" and type(Val2) == "string" then
-				LabelFunc:SetTitle(hyperStr(Val1)); LabelFunc:SetDesc(hyperStr(Val2))
-			elseif type(Val1) == "string" then
-				LabelFunc:SetTitle(hyperStr(Val1))
-			elseif type(Val1) == "boolean" then
-				SetToggle(Val1, Val2 == true)
-			elseif type(Val1) == "function" then
-				Callback = Val1
-			end
-		end
-		return ToggleApi
 	end
+
+	applyVisual(opts.CurrentValue)
+	if opts.CurrentValue then
+		fireCallback(opts.CurrentValue)
+	end
+
+	table.insert(conns, toggle.Interact.MouseButton1Click:Connect(function()
+		opts.CurrentValue = not opts.CurrentValue
+		api.CurrentValue = opts.CurrentValue
+		applyVisual(opts.CurrentValue)
+		fireCallback(opts.CurrentValue)
+	end))
+
+	table.insert(conns, toggle.MouseEnter:Connect(function()
+		tween(toggle.UIStroke, { Color = Color3.fromRGB(87, 84, 104) })
+	end))
+	table.insert(conns, toggle.MouseLeave:Connect(function()
+		tween(toggle.UIStroke, { Color = Color3.fromRGB(64, 61, 76) })
+	end))
+
+	function api:UpdateState(state)
+		opts.CurrentValue = not not state
+		api.CurrentValue = opts.CurrentValue
+		applyVisual(opts.CurrentValue)
+	end
+
+	function api:Set(nextSettings)
+		opts = kwargify({
+			Name = opts.Name,
+			Description = opts.Description,
+			CurrentValue = opts.CurrentValue,
+			Callback = opts.Callback,
+		}, nextSettings)
+		api.CurrentValue = opts.CurrentValue
+		toggle.Name = tostring(opts.Name) .. " - Toggle"
+		toggle.Title.Text = tostring(opts.Name)
+		if toggle:FindFirstChild("Desc") and type(opts.Description) == "string" then
+			toggle.Desc.Text = opts.Description
+		end
+		applyVisual(opts.CurrentValue)
+		fireCallback(opts.CurrentValue)
+	end
+
+	function api:Destroy()
+		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+		if toggle.Parent then toggle:Destroy() end
+	end
+
+	if flag then
+		ctx.Options = ctx.Options or {}
+		ctx.Options[flag] = api
+	end
+
+	return api
 end
 
-ToggleComponent.Attach = ToggleComponent.AttachTab
-return ToggleComponent
+ctx.ComponentBuilders = ctx.ComponentBuilders or {}
+ctx.ComponentBuilders.CreateToggle = buildToggle
+return buildToggle
