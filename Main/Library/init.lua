@@ -95,7 +95,6 @@ end
 local LoadOrder = {
 	"Core/ThemePresets.lua",
 	"Utils/Helpers.lua",
-	"Effects/Blur.lua",
 	"Core/Notifications.lua",
 	"Components/HomeTab.lua",
 	"Components/Tab.lua",
