@@ -98,15 +98,15 @@ function Library:MakeWindow(Configs)
 	local WTitle = Configs[1] or Configs.Name or Configs.Title or "Nutriex Hub"
 	local WMiniText = Configs[2] or Configs.SubTitle or ""
 
-	Settings.ScriptFile = Configs[3] or Configs.SaveFolder or false
+	Settings.ScriptFile = Configs[3] or Configs.SaveFolder or Settings.ScriptFile or "Nutriex_Config.json"
+	local configFile = (type(Settings.ScriptFile) == "string" and Settings.ScriptFile) or "Nutriex_Config.json"
 
 	local function LoadFile()
-		local File = Settings.ScriptFile
-		if type(File) ~= "string" or not readfile or not isfile then return end
+		if not readfile or not isfile then return end
 
-		local success, exists = pcall(isfile, File)
+		local success, exists = pcall(isfile, configFile)
 		if success and exists then
-			local readSuccess, content = pcall(readfile, File)
+			local readSuccess, content = pcall(readfile, configFile)
 			if readSuccess and type(content) == "string" then
 				local jsonSuccess, decoded = pcall(function() return HttpService:JSONDecode(content) end)
 				if jsonSuccess and type(decoded) == "table" then
@@ -123,11 +123,14 @@ function Library:MakeWindow(Configs)
 	local UISizeX = math.clamp((SaveData.UISize and SaveData.UISize[1]) or 441, 430, 1000)
 	local UISizeY = math.clamp((SaveData.UISize and SaveData.UISize[2]) or 275, 200, 500)
 
-	local camera = workspace.CurrentCamera
-	local viewportSize = (camera and camera.ViewportSize) or Vector2.new(1280, 720)
-	local savedScaleRef = SaveData.ScaleValue or 450
-	local initialScale = viewportSize.Y / math.clamp(savedScaleRef, 300, 2000)
+	local scaleRef = math.clamp(tonumber(SaveData.ScaleValue) or 450, 300, 2000)
+	local function computeScale()
+		local cam = workspace.CurrentCamera
+		local vp = (cam and cam.ViewportSize) or Vector2.new(1280, 720)
+		return math.clamp(vp.Y / scaleRef, 0.65, 1.65)
+	end
 
+	local initialScale = computeScale()
 	local MainUIScale = ctx.MainUIScale
 	if not (MainUIScale and MainUIScale.Parent) then
 		MainUIScale = Create("UIScale", {
@@ -152,6 +155,21 @@ function Library:MakeWindow(Configs)
 		ctx.ScreenGui = ScreenGui
 	elseif MainUIScale.Parent ~= ScreenGui then
 		MainUIScale.Parent = ScreenGui
+	end
+
+	local viewportConn
+	local function refreshScale()
+		if not ScreenGui.Parent then
+			if viewportConn then viewportConn:Disconnect() viewportConn = nil end
+			return
+		end
+		local s = computeScale()
+		MainUIScale.Scale = s
+		ctx.UIScaleValue = s
+	end
+
+	if workspace.CurrentCamera then
+		viewportConn = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
 	end
 
 	local ValidTabStyles = {
@@ -411,8 +429,9 @@ function Library:MakeWindow(Configs)
 	if type(ConnectSave) == "function" then
 		ConnectSave(ControlSize1, function()
 			if not Minimized and type(SaveJson) == "function" then
+				Library.Save = Library.Save or {}
 				Library.Save.UISize = { MainFrame.Size.X.Offset, MainFrame.Size.Y.Offset }
-				SaveJson("Nutriex_Config.json", Library.Save)
+				SaveJson(configFile, Library.Save)
 			end
 		end)
 	end
@@ -483,6 +502,16 @@ function Library:MakeWindow(Configs)
 		Minimized = Minimized,
 	}
 
+	function Window:SetScale(newRef)
+		scaleRef = math.clamp(tonumber(newRef) or 450, 300, 2000)
+		Library.Save = Library.Save or {}
+		Library.Save.ScaleValue = scaleRef
+		refreshScale()
+		if type(SaveJson) == "function" then
+			pcall(SaveJson, configFile, Library.Save)
+		end
+	end
+
 	function Window:GetTabStyle()
 		return CurrentTabStyle
 	end
@@ -495,7 +524,7 @@ function Library:MakeWindow(Configs)
 		Library.Save = Library.Save or {}
 		Library.Save.TabStyle = style
 		if type(SaveJson) == "function" then
-			pcall(SaveJson, "Nutriex_Config.json", Library.Save)
+			pcall(SaveJson, configFile, Library.Save)
 		end
 
 		local withText = style == "Dock PC + Text"
@@ -566,18 +595,25 @@ function Library:MakeWindow(Configs)
 		end)
 	end
 
+	local function destroyGui()
+		if viewportConn then viewportConn:Disconnect() viewportConn = nil end
+		if ScreenGui and ScreenGui.Parent then
+			ScreenGui:Destroy()
+		end
+	end
+
 	function Window:CloseBtn()
 		if typeof(Window.Dialog) == "function" then
 			Window:Dialog({
 				Title = "Close",
 				Text = "You Want Close Nutriex Hub?",
 				Options = {
-					{ "Confirm", function() ScreenGui:Destroy() end },
+					{ "Confirm", destroyGui },
 					{ "Cancel" }
 				}
 			})
 		else
-			ScreenGui:Destroy()
+			destroyGui()
 		end
 	end
 
@@ -585,27 +621,32 @@ function Library:MakeWindow(Configs)
 		if WaitClick then return end
 		WaitClick = true
 
-		if Minimized then
-			MinimizeButton.Image = "rbxassetid://10734896206"
-			CreateTween({ MainFrame, "Size", SaveSize, 0.22, true })
-			ControlSize1.Visible = true
-			MainScroll.Visible = true
-			Containers.Visible = true
-			setContainersScroll(true)
-			Minimized = false
-		else
-			MinimizeButton.Image = "rbxassetid://10734924532"
-			SaveSize = MainFrame.Size
-			ControlSize1.Visible = false
-			MainScroll.Visible = false
-			Containers.Visible = false
-			setContainersScroll(false)
-			CreateTween({ MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, TopBar.Size.Y.Offset), 0.22, true })
-			Minimized = true
-		end
+		local ok, err = pcall(function()
+			if Minimized then
+				MinimizeButton.Image = "rbxassetid://10734896206"
+				CreateTween({ MainFrame, "Size", SaveSize, 0.22, true })
+				ControlSize1.Visible = true
+				MainScroll.Visible = true
+				Containers.Visible = true
+				setContainersScroll(true)
+				Minimized = false
+			else
+				MinimizeButton.Image = "rbxassetid://10734924532"
+				SaveSize = MainFrame.Size
+				ControlSize1.Visible = false
+				MainScroll.Visible = false
+				Containers.Visible = false
+				setContainersScroll(false)
+				CreateTween({ MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, TopBar.Size.Y.Offset), 0.22, true })
+				Minimized = true
+			end
+		end)
 
 		Window._State.Minimized = Minimized
 		WaitClick = false
+		if not ok then
+			warn("[Nutriex] MinimizeBtn error: " .. tostring(err))
+		end
 	end
 
 	function Window:Minimize()
