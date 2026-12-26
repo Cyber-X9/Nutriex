@@ -1,23 +1,51 @@
 -- Core/Services.lua
-local cloneref = cloneref or function(o) return o end
+local ctx = ...
+ctx = (type(ctx) == "table") and ctx or {}
 
-local Services = {
-    UserInputService = cloneref(game:GetService("UserInputService")),
-    TweenService     = cloneref(game:GetService("TweenService")),
-    HttpService      = cloneref(game:GetService("HttpService")),
-    RunService       = cloneref(game:GetService("RunService")),
-    Localization     = cloneref(game:GetService("LocalizationService")),
-    Players          = cloneref(game:GetService("Players")),
-    CoreGui          = cloneref(game:GetService("CoreGui")),
+local Services = setmetatable({}, {
+	__index = function(self, serviceName)
+		local ok, service = pcall(game.GetService, game, serviceName)
+		if ok and service then
+			rawset(self, serviceName, service)
+			return service
+		end
+		return nil
+	end
+})
+
+local Players = Services.Players
+local LocalPlayer = Players and Players.LocalPlayer or nil
+
+local Mouse = nil
+if LocalPlayer then
+	pcall(function()
+		Mouse = LocalPlayer:GetMouse()
+	end)
+end
+
+local CoreGui = Services.CoreGui
+if typeof(gethui) == "function" then
+	local ok, hui = pcall(gethui)
+	if ok and typeof(hui) == "Instance" then
+		CoreGui = hui
+	end
+end
+
+local Module = {
+	Services = Services,
+	MarketplaceService = Services.MarketplaceService,
+	UserInputService = Services.UserInputService,
+	GuiService = Services.GuiService,
+	TextService = Services.TextService,
+	TweenService = Services.TweenService,
+	HttpService = Services.HttpService,
+	RunService = Services.RunService,
+	Localization = Services.LocalizationService,
+	Players = Players,
+	LocalPlayer = LocalPlayer,
+	Mouse = Mouse,
+	CoreGui = CoreGui,
 }
 
-Services.Player = Services.Players.LocalPlayer
-Services.Camera = workspace.CurrentCamera
-
-workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-    if workspace.CurrentCamera then
-        Services.Camera = workspace.CurrentCamera
-    end
-end)
-
-return Services
+ctx.Services = Module
+return Module
