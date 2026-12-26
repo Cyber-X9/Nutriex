@@ -103,7 +103,12 @@ local function attachTabBuilder(windowApi, refs)
 			Button = tabButton,
 			Page = tabPage,
 		}
-
+    function tabApi:CreateDivider(height)
+	      if ctx.CreateDivider then
+		    return ctx.CreateDivider(tabPage, refs, height)
+	          end
+	      return nil
+       end
 		function tabApi:Activate()
 			activeToken += 1
 			local token = activeToken
