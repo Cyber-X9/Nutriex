@@ -119,11 +119,6 @@ for _, path in ipairs(LoadOrder) do
 	loadModule(path)
 end
 
--- Optional Nutriex Pro extension (safe no-op if absent)
-pcall(function()
-	loadModule("Extensions/AudioPlayer.lua")
-end)
-
 local function acquireHostGui()
 	local gui
 	if IsStudio and script and script:FindFirstChild("Luna UI") then
