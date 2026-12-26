@@ -1,120 +1,131 @@
+-- Components/Button.lua
 local ctx = ...
 ctx = (type(ctx) == "table") and ctx or {}
 
-local Library = ctx.Library or {}
-ctx.Library = Library
-
-local Signals = ctx.Signals or {}
-local Themes = ctx.Themes or {}
-local Elements = ctx.Elements or {}
-
-local Funcs = Signals.Funcs or {}
-
-local Create = Elements.Create
-local CreateTween = Elements.CreateTween
-local ButtonFrame = Elements.ButtonFrame
-local GetStr = Elements.GetStr
-local InsertTheme = Themes.InsertTheme or function(inst) return inst end
-
-local function hyperStr(val)
-	if type(GetStr) == "function" then
-		return GetStr(val)
+local function buildButton(sectionApi, refs, buttonSettings)
+	local Services = ctx.Services or {}
+	local TweenService = Services.TweenService or game:GetService("TweenService")
+	local Helpers = ctx.Helpers or {}
+	local kwargify = Helpers.Kwargify or function(d, p) return p or d end
+	local tween = Helpers.Tween or function(obj, goal, cb, info)
+		local tw = TweenService:Create(obj, info or TweenInfo.new(0.3, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), goal)
+		if cb then tw.Completed:Once(cb) end
+		tw:Play()
+		return tw
 	end
-	return tostring(val or "")
-end
 
-local function ensureHyperScale(inst, defaultScale)
-	local scale = inst:FindFirstChildOfClass("UIScale")
-	if not scale then
-		scale = Instance.new("UIScale")
-		scale.Scale = defaultScale or 1
-		scale.Parent = inst
+	local template = refs.Elements and refs.Elements:FindFirstChild("Template")
+	if not template or not sectionApi.Container then return nil end
+
+	local opts = kwargify({
+		Name = "Button",
+		Description = nil,
+		Callback = function() end,
+	}, buttonSettings)
+
+	local hasDesc = type(opts.Description) == "string" and opts.Description ~= ""
+	local src = hasDesc and template:FindFirstChild("ButtonDesc") or template:FindFirstChild("Button")
+	if not src then return nil end
+
+	local button = src:Clone()
+	button.Name = tostring(opts.Name)
+	if button:FindFirstChild("Title") then
+		button.Title.Text = tostring(opts.Name)
+		button.Title.TextTransparency = 1
 	end
-	return scale
-end
-
-local function getCurrentTheme()
-	if type(Themes.GetCurrentTheme) == "function" then
-		return Themes.GetCurrentTheme()
+	if hasDesc and button:FindFirstChild("Desc") then
+		button.Desc.Text = opts.Description
+		button.Desc.TextTransparency = 1
 	end
-	return (Library.Themes and Library.Themes.Darker) or {}
-end
-
-local function getThemeColor3(key, fallback)
-	if type(Themes.GetThemeColor3) == "function" then
-		return Themes.GetThemeColor3(key, fallback)
+	if button:FindFirstChild("UIStroke") then
+		button.UIStroke.Transparency = 1
 	end
-	local theme = getCurrentTheme()
-	local val = theme and theme[key]
-	if typeof(val) == "Color3" then return val end
-	if typeof(val) == "ColorSequence" and #val.Keypoints > 0 then return val.Keypoints[1].Value end
-	return fallback
-end
 
-local ButtonComponent = {}
+	button.BackgroundTransparency = 1
+	button.Visible = true
+	button.Parent = sectionApi.Container
 
-function ButtonComponent.AttachTab(Tab, _)
-	if type(Tab) ~= "table" then return end
+	TweenService:Create(button, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.5 }):Play()
+	if button:FindFirstChild("UIStroke") then
+		TweenService:Create(button.UIStroke, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { Transparency = 0.5 }):Play()
+	end
+	if button:FindFirstChild("Title") then
+		TweenService:Create(button.Title, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+	end
+	if hasDesc and button:FindFirstChild("Desc") then
+		TweenService:Create(button.Desc, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+	end
 
-	local tabState = Tab._State or {}
-	local Container = tabState.Container or Tab.Cont
-	if not Container then return end
+	local hover = false
+	local conns = {}
+	local api = { Hover = false, Settings = opts }
 
-	function Tab:AddButton(Configs)
-		Configs = Configs or {}
-		local BName = hyperStr(Configs[1] or Configs.Name or Configs.Title or "Button!")
-		local BDescription = hyperStr(Configs.Desc or Configs.Description or "")
-		local Callback = Funcs:GetCallback(Configs, 2)
-
-		local FButton, LabelFunc = ButtonFrame(Container, BName, BDescription, UDim2.new(1, -16))
-		local FScale = ensureHyperScale(FButton, 1)
-
-		local ButtonIcon = InsertTheme(Create("ImageLabel", FButton, {
-			Size = UDim2.new(0, 15, 0, 15),
-			Position = UDim2.new(1, -12, 0.5, 0),
-			AnchorPoint = Vector2.new(1, 0.5),
-			BackgroundTransparency = 1,
-			Image = "rbxassetid://10709791437",
-			ImageTransparency = 0.25,
-			ImageColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
-		}), "Text")
-
-		FButton.MouseEnter:Connect(function()
-			CreateTween({ ButtonIcon, "ImageTransparency", 0, 0.15 })
-			CreateTween({ ButtonIcon, "Position", UDim2.new(1, -9, 0.5, 0), 0.16, false, Enum.EasingStyle.Quint, Enum.EasingDirection.Out })
-		end)
-		FButton.MouseLeave:Connect(function()
-			CreateTween({ FScale, "Scale", 1, 0.14 })
-			CreateTween({ ButtonIcon, "ImageTransparency", 0.25, 0.15 })
-			CreateTween({ ButtonIcon, "Position", UDim2.new(1, -12, 0.5, 0), 0.18, false, Enum.EasingStyle.Quint, Enum.EasingDirection.Out })
-		end)
-		FButton.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				CreateTween({ FScale, "Scale", 0.985, 0.1 })
+	local interact = button:FindFirstChild("Interact")
+	if interact then
+		table.insert(conns, interact.MouseButton1Click:Connect(function()
+			local ok, err = pcall(opts.Callback)
+			if not ok then
+				local origColor = button.BackgroundColor3
+				button.BackgroundColor3 = Color3.fromRGB(85, 0, 0)
+				button.BackgroundTransparency = 0
+				if button:FindFirstChild("Title") then button.Title.Text = "Callback Error" end
+				warn("[Nutriex V3] " .. tostring(opts.Name) .. " callback error: " .. tostring(err))
+				task.delay(0.5, function()
+					if not button.Parent then return end
+					if button:FindFirstChild("Title") then button.Title.Text = tostring(opts.Name) end
+					button.BackgroundColor3 = origColor
+					TweenService:Create(button, TweenInfo.new(0.7, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.5 }):Play()
+				end)
+			elseif button:FindFirstChild("UIStroke") then
+				tween(button.UIStroke, { Color = Color3.fromRGB(136, 131, 163) })
+				task.delay(0.2, function()
+					if not button.Parent or not button:FindFirstChild("UIStroke") then return end
+					tween(button.UIStroke, {
+						Color = hover and Color3.fromRGB(87, 84, 104) or Color3.fromRGB(64, 61, 76),
+					})
+				end)
 			end
-		end)
-		FButton.Activated:Connect(function()
-			CreateTween({ FScale, "Scale", 1, 0.16 })
-			Funcs:FireCallback(Callback)
-		end)
+		end))
+	end
 
-		local Button = {}
-		function Button:Visible(...) Funcs:ToggleVisible(FButton, ...) end
-		function Button:Destroy() FButton:Destroy() end
-		function Button:Callback(...) Funcs:InsertCallback(Callback, ...) end
-		function Button:Set(Val1, Val2)
-			if type(Val1) == "string" and type(Val2) == "string" then
-				LabelFunc:SetTitle(hyperStr(Val1))
-				LabelFunc:SetDesc(hyperStr(Val2))
-			elseif type(Val1) == "string" then
-				LabelFunc:SetTitle(hyperStr(Val1))
-			elseif type(Val1) == "function" then
-				Callback = Val1
-			end
+	table.insert(conns, button.MouseEnter:Connect(function()
+		hover = true
+		api.Hover = true
+		if button:FindFirstChild("UIStroke") then
+			tween(button.UIStroke, { Color = Color3.fromRGB(87, 84, 104) })
 		end
-		return Button
+	end))
+
+	table.insert(conns, button.MouseLeave:Connect(function()
+		hover = false
+		api.Hover = false
+		if button:FindFirstChild("UIStroke") then
+			tween(button.UIStroke, { Color = Color3.fromRGB(64, 61, 76) })
+		end
+	end))
+
+	function api:Set(nextSettings)
+		opts = kwargify({
+			Name = opts.Name,
+			Description = opts.Description,
+			Callback = opts.Callback,
+		}, nextSettings)
+		api.Settings = opts
+		button.Name = tostring(opts.Name)
+		if button:FindFirstChild("Title") then button.Title.Text = tostring(opts.Name) end
+		if button:FindFirstChild("Desc") and type(opts.Description) == "string" then
+			button.Desc.Text = opts.Description
+		end
 	end
+
+	function api:Destroy()
+		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+		if button.Parent then button:Destroy() end
+	end
+
+	return api
 end
 
-ButtonComponent.Attach = ButtonComponent.AttachTab
-return ButtonComponent
+ctx.ComponentBuilders = ctx.ComponentBuilders or {}
+ctx.ComponentBuilders.CreateButton = buildButton
+return buildButton
