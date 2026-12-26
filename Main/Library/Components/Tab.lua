@@ -152,7 +152,9 @@ local function attachTabBuilder(windowApi, refs)
 				tabApi:Activate()
 			end))
 		end
-
+ if ctx.SectionBuilder then
+	    ctx.SectionBuilder(tabApi, refs)
+	end
 		if firstTab then
 			firstTab = false
 			tabApi:Activate()
