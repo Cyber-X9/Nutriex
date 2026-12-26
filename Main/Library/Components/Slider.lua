@@ -56,32 +56,50 @@ local function buildSlider(sectionApi, refs, sliderSettings, flag)
 	local stepConn = nil
 	local syncLock = false
 
-	local function applyVisual(val, updateText)
-		val = math.clamp(val, minV, maxV)
-		local ratio = (val - minV) / span
-		local widthPx = math.max(slider.Main.AbsoluteSize.X * ratio, 5)
-		TweenService:Create(slider.Main.Progress, TweenInfo.new(0.2, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
-			Size = UDim2.new(0, widthPx, 1, 0),
-		}):Play()
+		local function applyVisual(val, updateText)
+		local num = tonumber(val)
+		if num == nil then
+			num = tonumber(api.CurrentValue) or tonumber(opts.CurrentValue) or minV
+		end
+
+		num = math.clamp(num, minV, maxV)
+		local ratio = (num - minV) / span
+		local barWidth = math.max(slider.Main.AbsoluteSize.X, 1)
+		local widthPx = math.clamp(barWidth * ratio, 5, barWidth)
+
+		TweenService:Create(
+			slider.Main.Progress,
+			TweenInfo.new(0.2, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out),
+			{ Size = UDim2.new(0, widthPx, 1, 0) }
+		):Play()
+
 		if updateText then
 			syncLock = true
-			slider.Value.Text = tostring(val)
+			slider.Value.Text = tostring(num)
 			syncLock = false
 		end
 	end
 
 	local function setValue(newVal, updateText)
-		if newVal == nil then newVal = opts.CurrentValue end
-		local inc = math.max(opts.Increment or 1, 1e-6)
-		local snapped = math.clamp(math.floor((newVal / inc) + 0.5) * inc, minV, maxV)
+		local raw = (newVal ~= nil) and newVal or opts.CurrentValue
+		local num = tonumber(raw)
+		if num == nil then
+			return
+		end
+
+		local inc = math.max(tonumber(opts.Increment) or 1, 1e-6)
+		local snapped = math.clamp(math.floor((num / inc) + 0.5) * inc, minV, maxV)
 		opts.CurrentValue = snapped
 		api.CurrentValue = snapped
+
 		applyVisual(snapped, updateText)
+
 		local ok, err = pcall(opts.Callback, snapped)
 		if not ok then
 			warn("[Nutriex V3] " .. tostring(opts.Name) .. " slider error: " .. tostring(err))
 		end
 	end
+
 
 	applyVisual(opts.CurrentValue, true)
 	pcall(opts.Callback, opts.CurrentValue)
