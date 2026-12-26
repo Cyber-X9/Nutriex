@@ -39,6 +39,7 @@ local Module = {
 	TweenService = Services.TweenService,
 	HttpService = Services.HttpService,
 	RunService = Services.RunService,
+	Localization = Services.LocalizationService,
 	Players = Players,
 	LocalPlayer = LocalPlayer,
 	Mouse = Mouse,
