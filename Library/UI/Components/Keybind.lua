@@ -1,219 +1,172 @@
+-- Components/Bind.lua
 local ctx = ...
 ctx = (type(ctx) == "table") and ctx or {}
 
-local Services = ctx.Services or {}
-local UserInputService = Services.UserInputService or game:GetService("UserInputService")
-
-local Library = ctx.Library or {}
-ctx.Library = Library
-
-local Config = ctx.Config or {}
-local Signals = ctx.Signals or {}
-local Themes = ctx.Themes or {}
-local Elements = ctx.Elements or {}
-
-local Flags = Config.Flags or Library.Flags or {}
-local Funcs = Signals.Funcs or {}
-
-local Create = Elements.Create
-local Make = Elements.Make
-local CreateTween = Elements.CreateTween
-local ButtonFrame = Elements.ButtonFrame
-local GetStr = Elements.GetStr
-local InsertTheme = Themes.InsertTheme or function(inst) return inst end
-
-local function hyperStr(val)
-	if type(GetStr) == "function" then
-		return GetStr(val)
+local function buildBind(sectionApi, refs, bindSettings, flag)
+	local Services = ctx.Services or {}
+	local TweenService = Services.TweenService or game:GetService("TweenService")
+	local RunService = Services.RunService or game:GetService("RunService")
+	local UserInputService = Services.UserInputService or game:GetService("UserInputService")
+	local Helpers = ctx.Helpers or {}
+	local kwargify = Helpers.Kwargify or function(d, p) return p or d end
+	local tween = Helpers.Tween or function(obj, goal, cb, info)
+		local tw = TweenService:Create(obj, info or TweenInfo.new(0.3, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), goal)
+		if cb then tw.Completed:Once(cb) end
+		tw:Play()
+		return tw
 	end
-	return tostring(val or "")
-end
 
-local function getCurrentTheme()
-	if type(Themes.GetCurrentTheme) == "function" then
-		return Themes.GetCurrentTheme()
+	local template = refs.Elements and refs.Elements:FindFirstChild("Template")
+	if not template or not sectionApi.Container then return nil end
+
+	local opts = kwargify({
+		Name = "Bind",
+		Description = nil,
+		CurrentBind = "Q",
+		HoldToInteract = false,
+		Callback = function(_) end,
+		OnChangedCallback = function(_) end,
+	}, bindSettings)
+
+	local hasDesc = type(opts.Description) == "string" and opts.Description ~= ""
+	local src = hasDesc and template:FindFirstChild("BindDesc") or template:FindFirstChild("Bind")
+	if not src then return nil end
+
+	local bind = src:Clone()
+	bind.Name = tostring(opts.Name)
+	bind.Title.Text = tostring(opts.Name)
+	bind.Title.TextTransparency = 1
+	if hasDesc and bind:FindFirstChild("Desc") then
+		bind.Desc.Text = opts.Description
+		bind.Desc.TextTransparency = 1
 	end
-	return (Library.Themes and Library.Themes.Darker) or {}
-end
+	bind.BindFrame.BackgroundTransparency = 1
+	bind.BindFrame.UIStroke.Transparency = 1
+	bind.BindFrame.BindBox.TextTransparency = 1
+	bind.Visible = true
+	bind.Parent = sectionApi.Container
 
-local function getThemeColor3(key, fallback)
-	if type(Themes.GetThemeColor3) == "function" then
-		return Themes.GetThemeColor3(key, fallback)
+	TweenService:Create(bind, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.5 }):Play()
+	TweenService:Create(bind.Title, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
+	if hasDesc and bind:FindFirstChild("Desc") then
+		TweenService:Create(bind.Desc, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
 	end
-	local theme = getCurrentTheme()
-	local val = theme and theme[key]
-	if typeof(val) == "Color3" then return val end
-	if typeof(val) == "ColorSequence" and #val.Keypoints > 0 then return val.Keypoints[1].Value end
-	return fallback
-end
+	TweenService:Create(bind.BindFrame, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { BackgroundTransparency = 0.9 }):Play()
+	TweenService:Create(bind.BindFrame.UIStroke, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { Transparency = 0.3 }):Play()
+	TweenService:Create(bind.BindFrame.BindBox, TweenInfo.new(0.3, Enum.EasingStyle.Exponential), { TextTransparency = 0 }):Play()
 
-local function CheckFlag(name)
-	if type(Config.CheckFlag) == "function" then
-		return Config.CheckFlag(name)
+	bind.BindFrame.BindBox.Text = tostring(opts.CurrentBind)
+	bind.BindFrame.BindBox.Size = UDim2.new(0, bind.BindFrame.BindBox.TextBounds.X + 20, 0, 42)
+
+	local checking = false
+	local holdConn = nil
+	local conns = {}
+
+	local api = {
+		Class = "Keybind",
+		IgnoreConfig = false,
+		Settings = opts,
+		Active = false,
+		CurrentBind = opts.CurrentBind,
+	}
+
+	local function resolveKeyCode(val)
+		if typeof(val) == "EnumItem" then return val end
+		if type(val) == "string" then return Enum.KeyCode[val] end
+		return nil
 	end
-	return type(name) == "string" and Flags[name] ~= nil
-end
 
-local function GetFlag(name)
-	if type(Config.GetFlag) == "function" then
-		return Config.GetFlag(name)
-	end
-	return type(name) == "string" and Flags[name]
-end
+	table.insert(conns, bind.BindFrame.BindBox.Focused:Connect(function()
+		checking = true
+		bind.BindFrame.BindBox.Text = ""
+	end))
 
-local function SetFlag(flag, value)
-	if type(Config.SetFlag) == "function" then
-		Config.SetFlag(flag, value)
-	elseif flag then
-		Flags[flag] = value
-	end
-end
-
-local KeybindComponent = {}
-
-function KeybindComponent.AttachTab(Tab, Window)
-	if type(Tab) ~= "table" then return end
-
-	local tabState = Tab._State or {}
-	local Container = tabState.Container or Tab.Cont
-	if not Container or type(ButtonFrame) ~= "function" then return end
-
-	local winState = (type(Window) == "table" and Window._State) or {}
-	local registerThemeRefresher = winState.RegisterThemeRefresher or function() end
-
-	function Tab:AddKeybind(Configs)
-		Configs = Configs or {}
-		local KName = hyperStr(Configs[1] or Configs.Name or Configs.Title or "Keybind")
-		local KDesc = hyperStr(Configs.Desc or Configs.Description or "")
-		local DefaultKey = Configs[2] or Configs.Default or Enum.KeyCode.Unknown
-		local Flag = Configs[4] or Configs.Flag or false
-		local Callback = Funcs:GetCallback(Configs, 3)
-
-		if type(DefaultKey) == "string" then
-			DefaultKey = Enum.KeyCode[DefaultKey] or Enum.KeyCode.Unknown
+	table.insert(conns, bind.BindFrame.BindBox.FocusLost:Connect(function()
+		checking = false
+		if bind.BindFrame.BindBox.Text == "" then
+			bind.BindFrame.BindBox.Text = tostring(opts.CurrentBind)
 		end
-		if CheckFlag(Flag) then
-			local saved = GetFlag(Flag)
-			if type(saved) == "string" and Enum.KeyCode[saved] then
-				DefaultKey = Enum.KeyCode[saved]
-			elseif typeof(saved) == "EnumItem" and saved.EnumType == Enum.KeyCode then
-				DefaultKey = saved
+	end))
+
+	table.insert(conns, bind.MouseEnter:Connect(function()
+		tween(bind.UIStroke, { Color = Color3.fromRGB(87, 84, 104) })
+	end))
+	table.insert(conns, bind.MouseLeave:Connect(function()
+		tween(bind.UIStroke, { Color = Color3.fromRGB(64, 61, 76) })
+	end))
+
+	table.insert(conns, bind.BindFrame.BindBox:GetPropertyChangedSignal("Text"):Connect(function()
+		TweenService:Create(bind.BindFrame, TweenInfo.new(0.55, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			Size = UDim2.new(0, bind.BindFrame.BindBox.TextBounds.X + 20, 0, 30),
+		}):Play()
+	end))
+
+	table.insert(conns, UserInputService.InputBegan:Connect(function(input, processed)
+		if checking then
+			if input.KeyCode ~= Enum.KeyCode.Unknown then
+				local keyName = input.KeyCode.Name
+				opts.CurrentBind = keyName
+				api.CurrentBind = keyName
+				bind.BindFrame.BindBox.Text = keyName
+				pcall(opts.OnChangedCallback, keyName)
+				bind.BindFrame.BindBox:ReleaseFocus()
 			end
+			return
 		end
 
-		local Button, LabelFunc = ButtonFrame(Container, KName, KDesc, UDim2.new(1, -110))
-
-		local KeyBtn = InsertTheme(Create("TextButton", Button, {
-			Size = UDim2.new(0, 76, 0, 22),
-			Position = UDim2.new(1, -10, 0.5, 0),
-			AnchorPoint = Vector2.new(1, 0.5),
-			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 35)),
-			BackgroundTransparency = 0.14,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Font = Enum.Font.Ubuntu,
-			TextSize = 10.5,
-			TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
-			Text = DefaultKey == Enum.KeyCode.Unknown and "None" or DefaultKey.Name
-		}), "Frame")
-		Make("Corner", KeyBtn, UDim.new(0, 7))
-
-		local KeyStroke = InsertTheme(Create("UIStroke", KeyBtn, {
-			Color = getThemeColor3("Color Stroke", Color3.fromRGB(45, 48, 62)),
-			Thickness = 1,
-			Transparency = 0.35,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		}), "Stroke")
-
-		local CurrentKey = DefaultKey
-		local Listening = false
-
-		local function refreshKeyVisual()
-			if not KeyBtn or not KeyBtn.Parent then return end
-			if Listening then
-				KeyBtn.Text = "..."
-				CreateTween({ KeyStroke, "Color", getThemeColor3("Color Theme", Color3.fromRGB(88, 101, 242)), 0.14 })
-				CreateTween({ KeyStroke, "Transparency", 0.1, 0.14 })
+		local targetKey = resolveKeyCode(opts.CurrentBind)
+		if not processed and targetKey and input.KeyCode == targetKey then
+			if not opts.HoldToInteract then
+				api.Active = not api.Active
+				pcall(opts.Callback, api.Active)
 			else
-				KeyBtn.Text = (CurrentKey == Enum.KeyCode.Unknown) and "None" or CurrentKey.Name
-				CreateTween({ KeyStroke, "Color", getThemeColor3("Color Stroke", Color3.fromRGB(45, 48, 62)), 0.16 })
-				CreateTween({ KeyStroke, "Transparency", 0.35, 0.16 })
-			end
-		end
-
-		local function setKey(newKey, silent)
-			if type(newKey) == "string" then
-				newKey = Enum.KeyCode[newKey] or Enum.KeyCode.Unknown
-			end
-			if typeof(newKey) ~= "EnumItem" or newKey.EnumType ~= Enum.KeyCode then
-				return
-			end
-			CurrentKey = newKey
-			SetFlag(Flag, CurrentKey.Name)
-			refreshKeyVisual()
-			if not silent then
-				Funcs:FireCallback(Callback, CurrentKey)
-			end
-		end
-
-		registerThemeRefresher(refreshKeyVisual)
-
-		KeyBtn.MouseEnter:Connect(function()
-			if not Listening then CreateTween({ KeyStroke, "Transparency", 0.15, 0.14 }) end
-		end)
-		KeyBtn.MouseLeave:Connect(function()
-			if not Listening then CreateTween({ KeyStroke, "Transparency", 0.35, 0.16 }) end
-		end)
-
-		KeyBtn.Activated:Connect(function()
-			Listening = true
-			refreshKeyVisual()
-		end)
-
-		local inputConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-			if Listening then
-				if input.UserInputType == Enum.UserInputType.Keyboard then
-					Listening = false
-					if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
-						setKey(Enum.KeyCode.Unknown, true)
-					else
-						setKey(input.KeyCode, false)
+				api.Active = true
+				pcall(opts.Callback, true)
+				if holdConn then holdConn:Disconnect() end
+				holdConn = UserInputService.InputEnded:Connect(function(ended)
+					if ended.KeyCode == targetKey then
+						api.Active = false
+						if holdConn then holdConn:Disconnect(); holdConn = nil end
+						pcall(opts.Callback, false)
 					end
-				end
-				return
+				end)
 			end
+		end
+	end))
 
-			if gameProcessed then return end
-			if CurrentKey ~= Enum.KeyCode.Unknown and input.KeyCode == CurrentKey then
-				Funcs:FireCallback(Callback, CurrentKey)
-			end
-		end)
-
-		local Keybind = {}
-		function Keybind:Set(val, silent)
-			if type(val) == "function" then
-				Callback = val
-			elseif type(val) == "string" and type(silent) == "string" and LabelFunc then
-				LabelFunc:SetTitle(hyperStr(val))
-				LabelFunc:SetDesc(hyperStr(silent))
-			else
-				setKey(val, silent == true)
-			end
+	function api:Set(nextSettings)
+		opts = kwargify({
+			Name = opts.Name,
+			Description = opts.Description,
+			CurrentBind = opts.CurrentBind,
+			HoldToInteract = opts.HoldToInteract,
+			Callback = opts.Callback,
+			OnChangedCallback = opts.OnChangedCallback,
+		}, nextSettings)
+		api.Settings = opts
+		api.CurrentBind = opts.CurrentBind
+		bind.Name = tostring(opts.Name)
+		bind.Title.Text = tostring(opts.Name)
+		if bind:FindFirstChild("Desc") and type(opts.Description) == "string" then
+			bind.Desc.Text = opts.Description
 		end
-		function Keybind:Get() return CurrentKey end
-		function Keybind:Callback(...)
-			local extra = { ... }
-			if #extra > 0 then Funcs:InsertCallback(Callback, table.unpack(extra)) end
-		end
-		function Keybind:Visible(...) Funcs:ToggleVisible(Button, ...) end
-		function Keybind:Destroy()
-			Listening = false
-			if inputConn then inputConn:Disconnect() inputConn = nil end
-			if Button and Button.Parent then Button:Destroy() end
-		end
-		return Keybind
+		bind.BindFrame.BindBox.Text = tostring(opts.CurrentBind)
 	end
+
+	function api:Destroy()
+		if holdConn then holdConn:Disconnect(); holdConn = nil end
+		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+		if bind.Parent then bind:Destroy() end
+	end
+
+	if flag then
+		ctx.Options = ctx.Options or {}
+		ctx.Options[flag] = api
+	end
+
+	return api
 end
 
-KeybindComponent.Attach = KeybindComponent.AttachTab
-return KeybindComponent
+ctx.ComponentBuilders = ctx.ComponentBuilders or {}
+ctx.ComponentBuilders.CreateBind = buildBind
+return buildBind
