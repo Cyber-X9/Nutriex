@@ -340,18 +340,45 @@ local function createWindow(api, hostGui, windowSettings)
 	table.insert(refs.Connections, main:GetPropertyChangedSignal("Position"):Connect(syncShadow))
 	table.insert(refs.Connections, main:GetPropertyChangedSignal("Size"):Connect(syncShadow))
 
-	local localPlayer = Players.LocalPlayer
-	if localPlayer and navigation and navigation:FindFirstChild("Player") then
-		pcall(function()
-			navigation.Player.icon.ImageLabel.Image = Players:GetUserThumbnailAsync(
-				localPlayer.UserId,
-				Enum.ThumbnailType.HeadShot,
-				Enum.ThumbnailSize.Size48x48
-			)
-		end)
-		navigation.Player.Namez.Text = localPlayer.DisplayName
-		navigation.Player.TextLabel.Text = localPlayer.Name
+local localPlayer = Players.LocalPlayer
+  if localPlayer and navigation and navigation:FindFirstChild("Player") then
+	local playerFrame = navigation.Player
+	local nameLabel = playerFrame:FindFirstChild("Namez") or playerFrame:FindFirstChild("DisplayName")
+	local userLabel = playerFrame:FindFirstChild("TextLabel") or playerFrame:FindFirstChild("Username")
+
+	if nameLabel and nameLabel:IsA("TextLabel") then
+		nameLabel.Text = localPlayer.DisplayName
 	end
+	if userLabel and userLabel:IsA("TextLabel") then
+		userLabel.Text = localPlayer.Name
+	end
+
+	local iconHolder = playerFrame:FindFirstChild("icon") or playerFrame:FindFirstChild("Icon")
+	local avatarImg = (iconHolder and (iconHolder:FindFirstChildWhichIsA("ImageLabel", true) or (iconHolder:IsA("ImageLabel") and iconHolder)))
+		or playerFrame:FindFirstChildWhichIsA("ImageLabel", true)
+
+	if avatarImg then
+		avatarImg.Visible = true
+		avatarImg.ImageTransparency = 0
+		avatarImg.Image = string.format(
+			"rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150",
+			localPlayer.UserId
+		)
+
+		task.spawn(function()
+			local ok, content = pcall(function()
+				return Players:GetUserThumbnailAsync(
+					localPlayer.UserId,
+					Enum.ThumbnailType.HeadShot,
+					Enum.ThumbnailSize.Size150x150
+				)
+			end)
+			if ok and type(content) == "string" and content ~= "" and avatarImg.Parent then
+				avatarImg.Image = content
+			end
+		end)
+	end
+end
 
 	if main:FindFirstChild("Controls") then
 		for _, ctrl in ipairs(main.Controls:GetChildren()) do
