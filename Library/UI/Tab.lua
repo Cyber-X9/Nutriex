@@ -19,6 +19,9 @@ local Make = Elements.Make
 local CreateTween = Elements.CreateTween
 local InsertTheme = Themes.InsertTheme or function(inst) return inst end
 
+local BOTTOM_PADDING_LIMIT = 56
+local EXTRA_MARGIN_LIMIT = 24
+
 local function getCurrentTheme()
 	if type(Themes.GetCurrentTheme) == "function" then
 		return Themes.GetCurrentTheme()
@@ -159,7 +162,7 @@ local function attachTabApi(Window)
 			PaddingLeft = UDim.new(0, 10),
 			PaddingRight = UDim.new(0, 10),
 			PaddingTop = UDim.new(0, 10),
-			PaddingBottom = UDim.new(0, 300)
+			PaddingBottom = UDim.new(0, BOTTOM_PADDING_LIMIT)
 		})
 
 		local TabLayout = Create("UIListLayout", {
@@ -200,19 +203,20 @@ local function attachTabApi(Window)
 
 		local refreshScheduled = false
 		local function refreshCanvasSize()
-    if not Container or not Container.Parent then return end
+			if not Container or not Container.Parent then return end
 
-    local contentY = TabLayout.AbsoluteContentSize.Y
-    local padY = TabPadding.PaddingTop.Offset + TabPadding.PaddingBottom.Offset
-    local viewH = Container.AbsoluteSize.Y
+			local contentY = TabLayout.AbsoluteContentSize.Y
+			local padY = TabPadding.PaddingTop.Offset + math.min(TabPadding.PaddingBottom.Offset, BOTTOM_PADDING_LIMIT)
+			local viewH = Container.AbsoluteSize.Y
 
-    if viewH <= 0 or (contentY + padY) <= viewH then
-        Container.CanvasSize = UDim2.new(0, 0, 0, 0)
-        Container.CanvasPosition = Vector2.zero
-    else
-        Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + 90)
-    end
-end
+			if viewH <= 0 or (contentY + padY) <= viewH then
+				Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+				Container.CanvasPosition = Vector2.zero
+			else
+				local totalH = contentY + padY + EXTRA_MARGIN_LIMIT
+				Container.CanvasSize = UDim2.new(0, 0, 0, totalH)
+			end
+		end
 
 		local function scheduleCanvasRefresh()
 			if refreshScheduled then return end
