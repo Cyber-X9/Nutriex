@@ -200,7 +200,7 @@ local function attachTabApi(Window)
 
 local refreshScheduled = false
 local NORMAL_BOTTOM_PADDING = 20
-local DENSE_BOTTOM_PADDING = 44
+local DENSE_BOTTOM_PADDING = 70
 local DENSE_ELEMENT_THRESHOLD = 6
 local EXTRA_MARGIN_LIMIT = 24
 
