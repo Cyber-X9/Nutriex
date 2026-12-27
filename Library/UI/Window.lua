@@ -93,6 +93,16 @@ local function genUiId(len)
 	return "NutriexUI_" .. tostring(math.random(100000, 999999))
 end
 
+local function normalizeSidebarStyle(style)
+	if style == "Sidebar Icon" or style == "Dock Moblie" then
+		return "Sidebar Icon"
+	end
+	if style == "Sidebar Icon + Text" or style == "Dock PC + Text" then
+		return "Sidebar Icon + Text"
+	end
+	return "Sidebar Icon + Text"
+end
+
 function Library:MakeWindow(Configs)
 	Configs = Configs or {}
 	local WTitle = Configs[1] or Configs.Name or Configs.Title or "Nutriex Hub"
@@ -120,8 +130,8 @@ function Library:MakeWindow(Configs)
 	LoadFile()
 
 	local SaveData = Library.Save or {}
-	local UISizeX = math.clamp((SaveData.UISize and SaveData.UISize[1]) or 441, 430, 1000)
-	local UISizeY = math.clamp((SaveData.UISize and SaveData.UISize[2]) or 275, 200, 500)
+	local UISizeX = math.clamp((SaveData.UISize and SaveData.UISize[1]) or 480, 430, 1000)
+	local UISizeY = math.clamp((SaveData.UISize and SaveData.UISize[2]) or 290, 200, 500)
 
 	local scaleRef = math.clamp(tonumber(SaveData.ScaleValue) or 450, 300, 2000)
 	local function computeScale()
@@ -173,13 +183,13 @@ function Library:MakeWindow(Configs)
 	end
 
 	local ValidTabStyles = {
-		["Dock Moblie"] = true,
-		["Dock PC + Text"] = true
+		["Sidebar Icon"] = true,
+		["Sidebar Icon + Text"] = true
 	}
-	local CurrentTabStyle = ValidTabStyles[SaveData.TabStyle] and SaveData.TabStyle or "Dock Moblie"
+	local CurrentTabStyle = normalizeSidebarStyle(SaveData.TabStyle)
 
-	local function getDockHeight(style)
-		return (style == "Dock PC + Text") and 46 or 44
+	local function getSidebarWidth(style)
+		return (normalizeSidebarStyle(style) == "Sidebar Icon + Text") and 156 or 54
 	end
 
 	local function getContrastColor(themeColor, fallbackText)
@@ -224,7 +234,7 @@ function Library:MakeWindow(Configs)
 	local DropdownHolder = Create("Folder", ScreenGui, { Name = "Dropdown" })
 
 	local TopBar = Create("Frame", Components, {
-		Size = UDim2.new(1, 0, 0, 30),
+		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundTransparency = 1,
 		Name = "Top Bar"
 	})
@@ -258,43 +268,44 @@ function Library:MakeWindow(Configs)
 	}), "DarkText")
 
 	local TabScrollPadding = Create("UIPadding", {
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 10),
-		PaddingTop = UDim.new(0, 4),
-		PaddingBottom = UDim.new(0, 4)
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8)
 	})
 
 	local TabScrollLayout = Create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
+		FillDirection = Enum.FillDirection.Vertical,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 8),
+		VerticalAlignment = Enum.VerticalAlignment.Top,
+		Padding = UDim.new(0, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder
 	})
 
-	local dockHeight = getDockHeight(CurrentTabStyle)
+	local sidebarWidth = getSidebarWidth(CurrentTabStyle)
+	local topBarHeight = TopBar.Size.Y.Offset
 
 	local MainScroll = InsertTheme(Create("ScrollingFrame", Components, {
-		Size = UDim2.new(1, -16, 0, dockHeight - 8),
-		Position = UDim2.new(0.5, 0, 1, -4),
-		AnchorPoint = Vector2.new(0.5, 1),
-		ScrollBarThickness = 0,
+		Size = UDim2.new(0, sidebarWidth, 1, -(topBarHeight + 10)),
+		Position = UDim2.new(0, 6, 0, topBarHeight),
+		AnchorPoint = Vector2.new(0, 0),
+		ScrollBarThickness = 2,
 		BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(20, 20, 26)),
 		BackgroundTransparency = 0.25,
-		ScrollBarImageTransparency = 0.3,
+		ScrollBarImageTransparency = 0.35,
 		ScrollBarImageColor3 = getThemeColor3("Color Theme", Color3.fromRGB(255, 255, 255)),
 		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.X,
-		ScrollingDirection = Enum.ScrollingDirection.X,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ClipsDescendants = true,
 		BorderSizePixel = 0,
 		ZIndex = 10,
-		Name = "Tab Scroll"
+		Name = "Tab Sidebar"
 	}, {
 		TabScrollPadding,
 		TabScrollLayout
 	}), "ScrollBar")
-	Make("Corner", MainScroll, UDim.new(0, 14))
+	Make("Corner", MainScroll, UDim.new(0, 10))
 	InsertTheme(Make("Stroke", MainScroll, {
 		Color = getThemeColor3("Color Stroke", Color3.fromRGB(45, 48, 62)),
 		Transparency = 0.55,
@@ -302,9 +313,9 @@ function Library:MakeWindow(Configs)
 	}), "Stroke")
 
 	local Containers = Create("Frame", Components, {
-		Size = UDim2.new(1, 0, 1, -(TopBar.Size.Y.Offset + dockHeight + 6)),
+		Size = UDim2.new(1, -(sidebarWidth + 18), 1, -(topBarHeight + 10)),
 		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.new(0, 0, 0, TopBar.Size.Y.Offset),
+		Position = UDim2.new(0, sidebarWidth + 12, 0, topBarHeight),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
 		Name = "Containers"
@@ -344,15 +355,6 @@ function Library:MakeWindow(Configs)
 		end
 	end
 
-	local function syncDockAlignment()
-		local availW = math.max(1, MainScroll.AbsoluteSize.X - 20)
-		local contentW = TabScrollLayout.AbsoluteContentSize.X
-		TabScrollLayout.HorizontalAlignment = (contentW > availW)
-			and Enum.HorizontalAlignment.Left
-			or Enum.HorizontalAlignment.Center
-	end
-
-	-- Remove spacer residual e evita duplicar o cálculo de CanvasSize do Tab.lua.
 	local function syncContainersPadding()
 		for _, Frame in ipairs(ContainerList) do
 			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
@@ -377,16 +379,16 @@ function Library:MakeWindow(Configs)
 		MainFrame.Size = UDim2.fromOffset(NewWidth, NewHeight)
 
 		local topH = TopBar.Size.Y.Offset
-		local barH = getDockHeight(CurrentTabStyle)
+		local sideW = getSidebarWidth(CurrentTabStyle)
 
-		MainScroll.Size = UDim2.new(1, -16, 0, barH - 8)
-		MainScroll.Position = UDim2.new(0.5, 0, 1, -4)
-		MainScroll.AnchorPoint = Vector2.new(0.5, 1)
-		MainScroll.ScrollingDirection = Enum.ScrollingDirection.X
-		MainScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+		MainScroll.Size = UDim2.new(0, sideW, 1, -(topH + 10))
+		MainScroll.Position = UDim2.new(0, 6, 0, topH)
+		MainScroll.AnchorPoint = Vector2.new(0, 0)
+		MainScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+		MainScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 
-		Containers.Position = UDim2.new(0, 0, 0, topH)
-		Containers.Size = UDim2.new(1, 0, 1, -(topH + barH + 6))
+		Containers.Position = UDim2.new(0, sideW + 12, 0, topH)
+		Containers.Size = UDim2.new(1, -(sideW + 18), 1, -(topH + 10))
 
 		syncContainersPadding()
 
@@ -396,11 +398,8 @@ function Library:MakeWindow(Configs)
 				pcall(fn)
 			end
 		end
-
-		task.defer(syncDockAlignment)
 	end
 
-	TabScrollLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncDockAlignment)
 	ControlSize1:GetPropertyChangedSignal("Position"):Connect(UpdateLayout)
 
 	if type(ConnectSave) == "function" then
@@ -494,40 +493,41 @@ function Library:MakeWindow(Configs)
 	end
 
 	function Window:SetTabStyle(style)
-		if not ValidTabStyles[style] then
-			style = "Dock Moblie"
+		local normalized = normalizeSidebarStyle(style)
+		if not ValidTabStyles[normalized] then
+			normalized = "Sidebar Icon + Text"
 		end
-		CurrentTabStyle = style
+		CurrentTabStyle = normalized
 		Library.Save = Library.Save or {}
-		Library.Save.TabStyle = style
+		Library.Save.TabStyle = normalized
 		if type(SaveJson) == "function" then
 			pcall(SaveJson, configFile, Library.Save)
 		end
 
-		local withText = style == "Dock PC + Text"
+		local withText = normalized == "Sidebar Icon + Text"
 
-		TabScrollLayout.FillDirection = Enum.FillDirection.Horizontal
-		TabScrollLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-		TabScrollLayout.Padding = UDim.new(0, withText and 6 or 8)
-		TabScrollPadding.PaddingLeft = UDim.new(0, 10)
-		TabScrollPadding.PaddingRight = UDim.new(0, 10)
-		TabScrollPadding.PaddingTop = UDim.new(0, 4)
-		TabScrollPadding.PaddingBottom = UDim.new(0, 4)
+		TabScrollLayout.FillDirection = Enum.FillDirection.Vertical
+		TabScrollLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		TabScrollLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+		TabScrollLayout.Padding = UDim.new(0, 6)
+		TabScrollPadding.PaddingLeft = UDim.new(0, 8)
+		TabScrollPadding.PaddingRight = UDim.new(0, 8)
+		TabScrollPadding.PaddingTop = UDim.new(0, 8)
+		TabScrollPadding.PaddingBottom = UDim.new(0, 8)
 
 		for _, entry in ipairs(TabEntries) do
 			if entry.TabSelect and entry.TabSelect.Parent then
 				entry.Selected.Visible = false
 
 				if withText then
-					local pillW = math.clamp((entry.DefaultWidth or 88) + 12, 76, 152)
-					entry.TabSelect.Size = UDim2.new(0, pillW, 0, 30)
+					entry.TabSelect.Size = UDim2.new(1, 0, 0, 32)
 					if entry.HasIcon then
 						entry.LabelIcon.Visible = true
 						entry.LabelIcon.AnchorPoint = Vector2.new(0, 0.5)
-						entry.LabelIcon.Position = UDim2.new(0, 9, 0.5, 0)
+						entry.LabelIcon.Position = UDim2.new(0, 10, 0.5, 0)
 						entry.LabelIcon.Size = UDim2.fromOffset(14, 14)
-						entry.LabelTitle.Position = UDim2.fromOffset(27, 0)
-						entry.LabelTitle.Size = UDim2.new(1, -34, 1, 0)
+						entry.LabelTitle.Position = UDim2.fromOffset(30, 0)
+						entry.LabelTitle.Size = UDim2.new(1, -38, 1, 0)
 					else
 						entry.LabelTitle.Position = UDim2.fromOffset(10, 0)
 						entry.LabelTitle.Size = UDim2.new(1, -20, 1, 0)
@@ -535,13 +535,13 @@ function Library:MakeWindow(Configs)
 					entry.LabelTitle.Visible = true
 					entry.LabelTitle.TextTruncate = Enum.TextTruncate.AtEnd
 				else
-					entry.TabSelect.Size = UDim2.new(0, 44, 0, 28)
+					entry.TabSelect.Size = UDim2.new(1, 0, 0, 36)
 					entry.LabelTitle.Visible = false
 					if entry.HasIcon then
 						entry.LabelIcon.Visible = true
 						entry.LabelIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 						entry.LabelIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
-						entry.LabelIcon.Size = UDim2.fromOffset(16, 16)
+						entry.LabelIcon.Size = UDim2.fromOffset(17, 17)
 					end
 				end
 			end
@@ -552,7 +552,7 @@ function Library:MakeWindow(Configs)
 		task.defer(function()
 			for i = #StyleListeners, 1, -1 do
 				local fn = StyleListeners[i]
-				local ok = pcall(fn, style)
+				local ok = pcall(fn, normalized)
 				if not ok then
 					table.remove(StyleListeners, i)
 				end
