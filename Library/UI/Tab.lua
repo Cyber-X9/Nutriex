@@ -19,6 +19,11 @@ local Make = Elements.Make
 local CreateTween = Elements.CreateTween
 local InsertTheme = Themes.InsertTheme or function(inst) return inst end
 
+local NORMAL_BOTTOM_PADDING = 20
+local DENSE_BOTTOM_PADDING = 44
+local DENSE_ELEMENT_THRESHOLD = 6
+local EXTRA_MARGIN_LIMIT = 24
+
 local function getCurrentTheme()
 	if type(Themes.GetCurrentTheme) == "function" then
 		return Themes.GetCurrentTheme()
@@ -39,6 +44,16 @@ local function getThemeColor3(key, fallback)
 		return val.Keypoints[1].Value
 	end
 	return fallback
+end
+
+local function normalizeSidebarStyle(style)
+	if style == "Sidebar Icon" or style == "Dock Moblie" then
+		return "Sidebar Icon"
+	end
+	if style == "Sidebar Icon + Text" or style == "Dock PC + Text" then
+		return "Sidebar Icon + Text"
+	end
+	return "Sidebar Icon + Text"
 end
 
 local function computeTabWidth(title, hasIcon)
@@ -82,9 +97,10 @@ local function attachTabApi(Window)
 		end
 		configs = configs or {}
 
-		local currentStyle = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle())
+		local rawStyle = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle())
 			or (Library.Save and Library.Save.TabStyle)
-			or "Dock Moblie"
+			or "Sidebar Icon + Text"
+		local currentStyle = normalizeSidebarStyle(rawStyle)
 
 		local TName = configs[1] or configs.Title or configs.Name or "Tab!"
 		local TIcon = configs[2] or configs.Icon or ""
@@ -101,31 +117,31 @@ local function attachTabApi(Window)
 		local tabWidth = computeTabWidth(TName, hasIcon)
 
 		local isFirst = not FirstTab
-		local withText = currentStyle == "Dock PC + Text"
+		local withText = currentStyle == "Sidebar Icon + Text"
 		local initTheme = getThemeColor3("Color Theme", Color3.fromRGB(28, 122, 198))
 		local initText = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
 		local activeFg = getContrastColor(initTheme, initText)
 
 		local TabSelect = Make("Button", MainScroll, {
-			Size = withText and UDim2.new(0, tabWidth, 0, 30) or UDim2.new(0, 44, 0, 28),
+			Size = withText and UDim2.new(1, 0, 0, 32) or UDim2.new(1, 0, 0, 36),
 			BackgroundColor3 = initTheme,
 			BackgroundTransparency = isFirst and 0.06 or 1,
 			ClipsDescendants = false,
 			AutoButtonColor = false,
 			ZIndex = 12
 		})
-		Make("Corner", TabSelect, UDim.new(0, 11))
+		Make("Corner", TabSelect, UDim.new(0, 9))
 
 		local TabStroke = InsertTheme(Create("UIStroke", TabSelect, {
 			Color = initTheme,
 			Thickness = 1,
-			Transparency = 1,
+			Transparency = isFirst and 0.35 or 1,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		}), "Theme")
 
 		local LabelIcon = InsertTheme(Create("ImageLabel", TabSelect, {
-			Position = withText and UDim2.new(0, 9, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0),
-			Size = withText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(16, 16),
+			Position = withText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0),
+			Size = withText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17),
 			AnchorPoint = withText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5),
 			Image = TIcon or "",
 			BackgroundTransparency = 1,
@@ -136,15 +152,15 @@ local function attachTabApi(Window)
 		}), "Text")
 
 		local LabelTitle = InsertTheme(Create("TextLabel", TabSelect, {
-			Size = hasIcon and UDim2.new(1, -34, 1, 0) or UDim2.new(1, -20, 1, 0),
-			Position = UDim2.fromOffset(hasIcon and 27 or 10, 0),
+			Size = hasIcon and UDim2.new(1, -34, 1, 0) or UDim2.new(1, -18, 1, 0),
+			Position = UDim2.fromOffset(hasIcon and 30 or 10, 0),
 			BackgroundTransparency = 1,
 			Font = Enum.Font.Ubuntu,
 			Text = TName,
 			TextColor3 = isFirst and activeFg or initText,
-			TextSize = 10,
+			TextSize = 11,
 			TextXAlignment = hasIcon and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
-			TextTransparency = isFirst and 0 or 0.45,
+			TextTransparency = isFirst and 0 or 0.35,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Visible = withText,
 			ZIndex = 14
@@ -159,7 +175,7 @@ local function attachTabApi(Window)
 			PaddingLeft = UDim.new(0, 10),
 			PaddingRight = UDim.new(0, 10),
 			PaddingTop = UDim.new(0, 10),
-			PaddingBottom = UDim.new(0, BOTTOM_PADDING_LIMIT)
+			PaddingBottom = UDim.new(0, NORMAL_BOTTOM_PADDING)
 		})
 
 		local TabLayout = Create("UIListLayout", {
@@ -198,49 +214,41 @@ local function attachTabApi(Window)
 			TabLayout
 		}), "ScrollBar")
 
-local refreshScheduled = false
-local NORMAL_BOTTOM_PADDING = 20
-local DENSE_BOTTOM_PADDING = 70
-local DENSE_ELEMENT_THRESHOLD = 6
-local EXTRA_MARGIN_LIMIT = 24
+		local refreshScheduled = false
 
-local lastBottomPad = nil
-
-local function countDirectElements()
-	local count = 0
-	for _, child in ipairs(Container:GetChildren()) do
-		if child:IsA("GuiObject") and child.Visible then
-			count += 1
+		local function countDirectElements()
+			local count = 0
+			for _, child in ipairs(Container:GetChildren()) do
+				if child:IsA("GuiObject") and child.Visible then
+					count += 1
+				end
+			end
+			return count
 		end
-	end
-	return count
-end
 
-local function refreshCanvasSize()
-	if not Container or not Container.Parent then return end
+		local function refreshCanvasSize()
+			if not Container or not Container.Parent then return end
 
-	local elementCount = countDirectElements()
-	local targetPad = (elementCount >= DENSE_ELEMENT_THRESHOLD)
-		and DENSE_BOTTOM_PADDING
-		or NORMAL_BOTTOM_PADDING
+			local elementCount = countDirectElements()
+			local targetPad = (elementCount >= DENSE_ELEMENT_THRESHOLD)
+				and DENSE_BOTTOM_PADDING
+				or NORMAL_BOTTOM_PADDING
 
-	if TabPadding.PaddingBottom.Offset ~= targetPad then
-		TabPadding.PaddingBottom = UDim.new(0, targetPad)
-	end
+			if TabPadding.PaddingBottom.Offset ~= targetPad then
+				TabPadding.PaddingBottom = UDim.new(0, targetPad)
+			end
 
-	local contentY = TabLayout.AbsoluteContentSize.Y
-	local padY = TabPadding.PaddingTop.Offset + targetPad
-	local viewH = Container.AbsoluteSize.Y
+			local contentY = TabLayout.AbsoluteContentSize.Y
+			local padY = TabPadding.PaddingTop.Offset + targetPad
+			local viewH = Container.AbsoluteSize.Y
 
-	if viewH <= 0 or (contentY + padY) <= viewH then
-		Container.CanvasSize = UDim2.new(0, 0, 0, 0)
-		Container.CanvasPosition = Vector2.zero
-	else
-		Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + EXTRA_MARGIN_LIMIT)
-	end
-
-	lastBottomPad = targetPad
-end
+			if viewH <= 0 or (contentY + padY) <= viewH then
+				Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+				Container.CanvasPosition = Vector2.zero
+			else
+				Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + EXTRA_MARGIN_LIMIT)
+			end
+		end
 
 		local function scheduleCanvasRefresh()
 			if refreshScheduled then return end
@@ -302,21 +310,26 @@ end
 
 		local function applyTabVisual(active, hover)
 			if destroyed or not TabSelect or not TabSelect.Parent then return end
-			local styleNow = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle()) or currentStyle
-			local showText = styleNow == "Dock PC + Text"
+			local rawNow = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle()) or currentStyle
+			local styleNow = normalizeSidebarStyle(rawNow)
+			local showText = styleNow == "Sidebar Icon + Text"
 			local currentTheme = getThemeColor3("Color Theme", Color3.fromRGB(28, 122, 198))
 			local currentText = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
 			local currentSurface = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 34))
 			local activeFgColor = getContrastColor(currentTheme, currentText)
 
 			Selected.Visible = false
-			CreateTween({ TabStroke, "Transparency", 1, 0.14 })
+			TabSelect.Size = showText and UDim2.new(1, 0, 0, 32) or UDim2.new(1, 0, 0, 36)
 
 			if active then
 				CreateTween({ TabSelect, "BackgroundColor3", currentTheme, 0.16 })
-				CreateTween({ TabSelect, "BackgroundTransparency", 0.06, 0.16 })
+				CreateTween({ TabSelect, "BackgroundTransparency", 0.08, 0.16 })
+				CreateTween({ TabStroke, "Transparency", 0.35, 0.14 })
 				if hasIcon then
 					LabelIcon.Visible = true
+					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
+					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
+					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
 					CreateTween({ LabelIcon, "ImageColor3", activeFgColor, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0, 0.14 })
 				end
@@ -329,9 +342,13 @@ end
 				end
 			elseif hover then
 				CreateTween({ TabSelect, "BackgroundColor3", currentSurface, 0.14 })
-				CreateTween({ TabSelect, "BackgroundTransparency", 0.45, 0.14 })
+				CreateTween({ TabSelect, "BackgroundTransparency", 0.35, 0.14 })
+				CreateTween({ TabStroke, "Transparency", 0.75, 0.14 })
 				if hasIcon then
 					LabelIcon.Visible = true
+					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
+					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
+					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
 					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0.15, 0.14 })
 				end
@@ -344,15 +361,19 @@ end
 				end
 			else
 				CreateTween({ TabSelect, "BackgroundTransparency", 1, 0.14 })
+				CreateTween({ TabStroke, "Transparency", 1, 0.14 })
 				if hasIcon then
 					LabelIcon.Visible = true
+					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
+					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
+					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
 					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
 					CreateTween({ LabelIcon, "ImageTransparency", 0.35, 0.14 })
 				end
 				if showText then
 					LabelTitle.Visible = true
 					CreateTween({ LabelTitle, "TextColor3", currentText, 0.14 })
-					CreateTween({ LabelTitle, "TextTransparency", 0.45, 0.14 })
+					CreateTween({ LabelTitle, "TextTransparency", 0.35, 0.14 })
 				else
 					LabelTitle.Visible = false
 				end
