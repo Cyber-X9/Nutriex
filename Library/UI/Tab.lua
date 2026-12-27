@@ -201,7 +201,7 @@ local function attachTabApi(Window)
 			ScrollingEnabled = true,
 			ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 			BackgroundTransparency = 1,
-			ScrollBarImageTransparency = 0.25,
+			ScrollBarImageTransparency = 1,
 			ScrollBarImageColor3 = initTheme,
 			AutomaticCanvasSize = Enum.AutomaticSize.None,
 			ScrollingDirection = Enum.ScrollingDirection.Y,
