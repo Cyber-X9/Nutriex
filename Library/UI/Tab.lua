@@ -57,7 +57,7 @@ local function normalizeSidebarStyle(style)
 end
 
 local function computeTabWidth(title, hasIcon)
-	local textBounds = TextService:GetTextSize(tostring(title or "Tab!"), 10, Enum.Font.Ubuntu, Vector2.new(240, 28))
+	local textBounds = TextService:GetTextSize(tostring(title or "Tab!"), 10, Enum.Font.GothamMedium, Vector2.new(240, 28))
 	return math.clamp((hasIcon and 38 or 24) + textBounds.X + 16, 76, 152)
 end
 
@@ -91,22 +91,25 @@ local function attachTabApi(Window)
 		end
 	end
 
-	function Window:MakeTab(paste, configs)
+	function Window:MakeTab(paste, Configs)
 		if type(paste) == "table" then
-			configs = paste
+			Configs = paste
 		end
-		configs = configs or {}
+		Configs = Configs or {}
 
 		local rawStyle = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle())
 			or (Library.Save and Library.Save.TabStyle)
 			or "Sidebar Icon + Text"
 		local currentStyle = normalizeSidebarStyle(rawStyle)
+		local withText = currentStyle == "Sidebar Icon + Text"
 
-		local TName = configs[1] or configs.Title or configs.Name or "Tab!"
-		local TIcon = configs[2] or configs.Icon or ""
+		local TName = Configs[1] or Configs.Title or Configs.Name or "Tab!"
+		local TIcon = Configs[2] or Configs.Icon or ""
 
 		if type(Library.GetIcon) == "function" then
 			TIcon = Library:GetIcon(TIcon)
+		elseif type(redzlib) == "table" and type(redzlib.GetIcon) == "function" then
+			TIcon = redzlib:GetIcon(TIcon)
 		end
 
 		if type(TIcon) ~= "string" or not TIcon:find("rbxassetid://") or TIcon:gsub("rbxassetid://", ""):len() < 6 then
@@ -115,61 +118,60 @@ local function attachTabApi(Window)
 
 		local hasIcon = TIcon and true or false
 		local tabWidth = computeTabWidth(TName, hasIcon)
-
 		local isFirst = not FirstTab
-		local withText = currentStyle == "Sidebar Icon + Text"
+
 		local initTheme = getThemeColor3("Color Theme", Color3.fromRGB(28, 122, 198))
 		local initText = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
+		local initSurface = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 34))
 		local activeFg = getContrastColor(initTheme, initText)
 
 		local TabSelect = Make("Button", MainScroll, {
-			Size = withText and UDim2.new(1, 0, 0, 32) or UDim2.new(1, 0, 0, 36),
-			BackgroundColor3 = initTheme,
-			BackgroundTransparency = isFirst and 0.06 or 1,
-			ClipsDescendants = false,
+			Size = withText and UDim2.new(1, 0, 0, 30) or UDim2.new(1, 0, 0, 36),
+			BackgroundColor3 = initSurface,
+			BackgroundTransparency = isFirst and 0.35 or 1,
 			AutoButtonColor = false,
+			ClipsDescendants = false,
 			ZIndex = 12
 		})
-		Make("Corner", TabSelect, UDim.new(0, 9))
-
-		local TabStroke = InsertTheme(Create("UIStroke", TabSelect, {
-			Color = initTheme,
-			Thickness = 1,
-			Transparency = isFirst and 0.35 or 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		}), "Theme")
-
-		local LabelIcon = InsertTheme(Create("ImageLabel", TabSelect, {
-			Position = withText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0),
-			Size = withText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17),
-			AnchorPoint = withText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5),
-			Image = TIcon or "",
-			BackgroundTransparency = 1,
-			ImageTransparency = isFirst and 0 or 0.35,
-			ImageColor3 = isFirst and activeFg or initText,
-			Visible = hasIcon,
-			ZIndex = 14
-		}), "Text")
+		Make("Corner", TabSelect, UDim.new(0, 8))
 
 		local LabelTitle = InsertTheme(Create("TextLabel", TabSelect, {
-			Size = hasIcon and UDim2.new(1, -34, 1, 0) or UDim2.new(1, -18, 1, 0),
-			Position = UDim2.fromOffset(hasIcon and 30 or 10, 0),
+			Size = UDim2.new(1, hasIcon and -34 or -22, 1, 0),
+			Position = UDim2.fromOffset(hasIcon and 28 or 14, 0),
 			BackgroundTransparency = 1,
-			Font = Enum.Font.Ubuntu,
+			Font = Enum.Font.GothamMedium,
 			Text = TName,
-			TextColor3 = isFirst and activeFg or initText,
-			TextSize = 11,
-			TextXAlignment = hasIcon and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
+			TextColor3 = initText,
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTransparency = isFirst and 0 or 0.35,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Visible = withText,
 			ZIndex = 14
 		}), "Text")
 
-		local Selected = Create("Frame", TabSelect, {
-			Visible = false,
-			Size = UDim2.new(0, 0, 0, 0)
-		})
+		local LabelIcon = InsertTheme(Create("ImageLabel", TabSelect, {
+			Position = withText and UDim2.new(0, 11, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0),
+			Size = withText and UDim2.fromOffset(13, 13) or UDim2.fromOffset(17, 17),
+			AnchorPoint = withText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5),
+			Image = TIcon or "",
+			ImageColor3 = isFirst and initTheme or initText,
+			BackgroundTransparency = 1,
+			ImageTransparency = isFirst and 0 or 0.35,
+			Visible = hasIcon,
+			ZIndex = 14
+		}), "Text")
+
+		-- Indicador lateral clássico da v1 (barra ativa à esquerda)
+		local Selected = InsertTheme(Create("Frame", TabSelect, {
+			Size = isFirst and UDim2.new(0, 3, 0, 14) or UDim2.new(0, 3, 0, 4),
+			Position = UDim2.new(0, 2, 0.5, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundColor3 = initTheme,
+			BackgroundTransparency = isFirst and 0 or 1,
+			ZIndex = 15
+		}), "Theme")
+		Make("Corner", Selected, UDim.new(0.5, 0))
 
 		local TabPadding = Create("UIPadding", {
 			PaddingLeft = UDim.new(0, 10),
@@ -183,32 +185,22 @@ local function attachTabApi(Window)
 			SortOrder = Enum.SortOrder.LayoutOrder
 		})
 
-		local safeName = TName:gsub("[%s%W]+", "_")
-
-		local FadeHolder = Create("CanvasGroup", {
-			Size = UDim2.fromScale(1, 1),
-			Position = UDim2.fromOffset(0, 0),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			GroupTransparency = isFirst and 0 or 1,
-			Name = ("TabFade_%s"):format(safeName)
-		})
-
-		local Container = InsertTheme(Create("ScrollingFrame", FadeHolder, {
-			Size = UDim2.fromScale(1, 1),
-			Position = UDim2.fromOffset(0, 0),
+		local Container = InsertTheme(Create("ScrollingFrame", {
+			Size = UDim2.new(1, 0, 1, 0),
+			Position = UDim2.new(0, 0, 1, 0),
+			AnchorPoint = Vector2.new(0, 1),
 			ScrollBarThickness = 2,
 			ScrollingEnabled = true,
 			ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 			BackgroundTransparency = 1,
-			ScrollBarImageTransparency = 1,
+			ScrollBarImageTransparency = 0.25,
 			ScrollBarImageColor3 = initTheme,
 			AutomaticCanvasSize = Enum.AutomaticSize.None,
 			ScrollingDirection = Enum.ScrollingDirection.Y,
 			ClipsDescendants = true,
 			BorderSizePixel = 0,
 			CanvasSize = UDim2.new(0, 0, 0, 0),
-			Name = ("Container_%s"):format(safeName)
+			Name = ("Container %i [ %s ]"):format(#ContainerList + 1, TName)
 		}, {
 			TabPadding,
 			TabLayout
@@ -286,7 +278,7 @@ local function attachTabApi(Window)
 
 		table.insert(ContainerList, Container)
 		if isFirst then
-			FadeHolder.Parent = Containers
+			Container.Parent = Containers
 			scheduleCanvasRefresh()
 		end
 
@@ -294,105 +286,102 @@ local function attachTabApi(Window)
 			Enabled = isFirst,
 			Name = TName,
 			Cont = Container,
-			Holder = FadeHolder,
 			RefreshCanvas = refreshCanvasSize,
 			_State = {
 				Container = Container,
-				FadeHolder = FadeHolder,
 				RefreshCanvas = refreshCanvasSize,
 			}
 		}
 
-		local SwitchToken = 0
-		local LastSwitch = 0
-		local isHovering = false
 		local destroyed = false
+		local isHovering = false
 
 		local function applyTabVisual(active, hover)
 			if destroyed or not TabSelect or not TabSelect.Parent then return end
 			local rawNow = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle()) or currentStyle
 			local styleNow = normalizeSidebarStyle(rawNow)
 			local showText = styleNow == "Sidebar Icon + Text"
-			local currentTheme = getThemeColor3("Color Theme", Color3.fromRGB(28, 122, 198))
-			local currentText = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
-			local currentSurface = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 34))
-			local activeFgColor = getContrastColor(currentTheme, currentText)
 
-			Selected.Visible = false
-			TabSelect.Size = showText and UDim2.new(1, 0, 0, 32) or UDim2.new(1, 0, 0, 36)
+			local themeNow = getThemeColor3("Color Theme", Color3.fromRGB(28, 122, 198))
+			local textNow = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
+			local surfaceNow = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 34))
+			local fgNow = getContrastColor(themeNow, textNow)
+
+			TabSelect.Size = showText and UDim2.new(1, 0, 0, 30) or UDim2.new(1, 0, 0, 36)
+			Selected.BackgroundColor3 = themeNow
+
+			if hasIcon then
+				LabelIcon.Visible = true
+				LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
+				LabelIcon.Position = showText and UDim2.new(0, 11, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
+				LabelIcon.Size = showText and UDim2.fromOffset(13, 13) or UDim2.fromOffset(17, 17)
+			end
+
+			if showText then
+				LabelTitle.Visible = true
+				LabelTitle.Size = UDim2.new(1, hasIcon and -34 or -22, 1, 0)
+				LabelTitle.Position = UDim2.fromOffset(hasIcon and 28 or 14, 0)
+			else
+				LabelTitle.Visible = false
+			end
 
 			if active then
-				CreateTween({ TabSelect, "BackgroundColor3", currentTheme, 0.16 })
-				CreateTween({ TabSelect, "BackgroundTransparency", 0.08, 0.16 })
-				CreateTween({ TabStroke, "Transparency", 0.35, 0.14 })
-				if hasIcon then
-					LabelIcon.Visible = true
-					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
-					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
-					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
-					CreateTween({ LabelIcon, "ImageColor3", activeFgColor, 0.14 })
-					CreateTween({ LabelIcon, "ImageTransparency", 0, 0.14 })
-				end
-				if showText then
-					LabelTitle.Visible = true
-					CreateTween({ LabelTitle, "TextColor3", activeFgColor, 0.14 })
-					CreateTween({ LabelTitle, "TextTransparency", 0, 0.14 })
-				else
-					LabelTitle.Visible = false
-				end
+				CreateTween({ TabSelect, "BackgroundColor3", surfaceNow, 0.18 })
+				CreateTween({ TabSelect, "BackgroundTransparency", 0.25, 0.18 })
+				CreateTween({ LabelTitle, "TextColor3", fgNow, 0.2 })
+				CreateTween({ LabelTitle, "TextTransparency", 0, 0.2 })
+				CreateTween({ LabelIcon, "ImageColor3", themeNow, 0.2 })
+				CreateTween({ LabelIcon, "ImageTransparency", 0, 0.2 })
+				CreateTween({ Selected, "Size", UDim2.new(0, 3, 0, showText and 14 or 16), 0.25 })
+				CreateTween({ Selected, "BackgroundTransparency", 0, 0.25 })
 			elseif hover then
-				CreateTween({ TabSelect, "BackgroundColor3", currentSurface, 0.14 })
-				CreateTween({ TabSelect, "BackgroundTransparency", 0.35, 0.14 })
-				CreateTween({ TabStroke, "Transparency", 0.75, 0.14 })
-				if hasIcon then
-					LabelIcon.Visible = true
-					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
-					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
-					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
-					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
-					CreateTween({ LabelIcon, "ImageTransparency", 0.15, 0.14 })
-				end
-				if showText then
-					LabelTitle.Visible = true
-					CreateTween({ LabelTitle, "TextColor3", currentText, 0.14 })
-					CreateTween({ LabelTitle, "TextTransparency", 0.18, 0.14 })
-				else
-					LabelTitle.Visible = false
-				end
+				CreateTween({ TabSelect, "BackgroundColor3", surfaceNow, 0.15 })
+				CreateTween({ TabSelect, "BackgroundTransparency", 0.55, 0.15 })
+				CreateTween({ LabelTitle, "TextColor3", textNow, 0.15 })
+				CreateTween({ LabelTitle, "TextTransparency", 0.15, 0.15 })
+				CreateTween({ LabelIcon, "ImageColor3", textNow, 0.15 })
+				CreateTween({ LabelIcon, "ImageTransparency", 0.15, 0.15 })
+				CreateTween({ Selected, "Size", UDim2.new(0, 3, 0, 8), 0.15 })
+				CreateTween({ Selected, "BackgroundTransparency", 0.65, 0.15 })
 			else
-				CreateTween({ TabSelect, "BackgroundTransparency", 1, 0.14 })
-				CreateTween({ TabStroke, "Transparency", 1, 0.14 })
-				if hasIcon then
-					LabelIcon.Visible = true
-					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
-					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
-					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
-					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
-					CreateTween({ LabelIcon, "ImageTransparency", 0.35, 0.14 })
-				end
-				if showText then
-					LabelTitle.Visible = true
-					CreateTween({ LabelTitle, "TextColor3", currentText, 0.14 })
-					CreateTween({ LabelTitle, "TextTransparency", 0.35, 0.14 })
-				else
-					LabelTitle.Visible = false
-				end
+				CreateTween({ TabSelect, "BackgroundTransparency", 1, 0.18 })
+				CreateTween({ LabelTitle, "TextColor3", textNow, 0.2 })
+				CreateTween({ LabelTitle, "TextTransparency", 0.35, 0.2 })
+				CreateTween({ LabelIcon, "ImageColor3", textNow, 0.2 })
+				CreateTween({ LabelIcon, "ImageTransparency", 0.35, 0.2 })
+				CreateTween({ Selected, "Size", UDim2.new(0, 3, 0, 4), 0.25 })
+				CreateTween({ Selected, "BackgroundTransparency", 1, 0.25 })
 			end
 		end
 
-		registerThemeRefresher(function()
-			if destroyed or not TabSelect or not TabSelect.Parent then return end
-			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
-		end)
+		local function enableTab()
+			if destroyed then return end
+			if Container.Parent == Containers and Tab.Enabled then return end
 
-		registerStyleListener(function()
-			if destroyed or not TabSelect or not TabSelect.Parent then return end
-			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
-			if Tab.Enabled then
-				scheduleCanvasRefresh()
+			for _, Frame in ipairs(ContainerList) do
+				if Frame:IsA("ScrollingFrame") and Frame ~= Container then
+					Frame.Parent = nil
+				end
 			end
-		end)
 
+			Container.Parent = Containers
+			Container.Size = UDim2.new(1, 0, 1, 120)
+			Container.CanvasPosition = Vector2.zero
+
+			for _, tabData in pairs(Library.Tabs) do
+				if tabData.Cont ~= Container and tabData.func and type(tabData.func.Disable) == "function" then
+					tabData.func:Disable()
+				end
+			end
+
+			Tab.Enabled = true
+			CreateTween({ Container, "Size", UDim2.new(1, 0, 1, 0), 0.28 })
+			applyTabVisual(true, false)
+			scheduleCanvasRefresh()
+			task.delay(0.3, refreshCanvasSize)
+		end
+
+		local activatedConn = TabSelect.Activated:Connect(enableTab)
 		local enterConn = TabSelect.MouseEnter:Connect(function()
 			isHovering = true
 			if not Tab.Enabled then applyTabVisual(false, true) end
@@ -402,46 +391,17 @@ local function attachTabApi(Window)
 			if not Tab.Enabled then applyTabVisual(false, false) end
 		end)
 
-		local function pulseCanvasRefresh(token)
-			for i = 1, 4 do
-				task.delay(i * 0.06, function()
-					if not destroyed and token == SwitchToken and Tab.Enabled then
-						refreshCanvasSize()
-					end
-				end)
+		registerThemeRefresher(function()
+			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
+		end)
+
+		registerStyleListener(function()
+			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
+			if Tab.Enabled then
+				scheduleCanvasRefresh()
 			end
-		end
+		end)
 
-		local function enableTab()
-			if destroyed then return end
-			local now = os.clock()
-			if now - LastSwitch < 0.08 then return end
-			if FadeHolder.Parent == Containers and Tab.Enabled and FadeHolder.GroupTransparency <= 0.05 then return end
-			LastSwitch = now
-
-			SwitchToken += 1
-			local currentToken = SwitchToken
-
-			for _, tabData in ipairs(Library.Tabs) do
-				if tabData.Cont ~= Container and tabData.func and type(tabData.func.Disable) == "function" then
-					tabData.func:Disable()
-				end
-			end
-
-			Tab.Enabled = true
-			FadeHolder.Parent = Containers
-			Container.CanvasPosition = Vector2.new(0, 0)
-			FadeHolder.GroupTransparency = 1
-			FadeHolder.Position = UDim2.fromOffset(0, 0)
-
-			applyTabVisual(true, false)
-			CreateTween({ FadeHolder, "GroupTransparency", 0, 0.20 })
-
-			scheduleCanvasRefresh()
-			pulseCanvasRefresh(currentToken)
-		end
-
-		local activatedConn = TabSelect.Activated:Connect(enableTab)
 		FirstTab = true
 
 		local registryEntry = {
@@ -467,57 +427,26 @@ local function attachTabApi(Window)
 
 		function Tab:Disable()
 			self.Enabled = false
-			SwitchToken += 1
-			local currentToken = SwitchToken
+			Container.Parent = nil
 			applyTabVisual(false, false)
-
-			if FadeHolder.Parent == Containers then
-				CreateTween({ FadeHolder, "GroupTransparency", 1, 0.14 })
-			end
-
-			task.delay(0.16, function()
-				if not destroyed and currentToken == SwitchToken and not self.Enabled and FadeHolder.Parent == Containers then
-					FadeHolder.Parent = nil
-					FadeHolder.Position = UDim2.fromOffset(0, 0)
-				end
-			end)
 		end
 
 		function Tab:Enable()
 			enableTab()
 		end
 
-		function Tab:SetTitle(newTitle)
-			if type(newTitle) == "string" then
-				TName = newTitle
-				Tab.Name = TName
-				registryEntry.TabInfo.Name = TName
-				LabelTitle.Text = TName
-				tabEntry.DefaultWidth = computeTabWidth(TName, hasIcon)
-				local updatedName = TName:gsub("[%s%W]+", "_")
-				Container.Name = ("Container_%s"):format(updatedName)
-				FadeHolder.Name = ("TabFade_%s"):format(updatedName)
-				if type(state.UpdateLayout) == "function" then
-					task.defer(state.UpdateLayout)
-				end
-			end
-		end
-
-		function Tab:Visible(bool)
+		function Tab:Visible(Bool)
 			if type(Funcs.ToggleVisible) == "function" then
-				Funcs:ToggleVisible(TabSelect, bool)
+				Funcs:ToggleVisible(TabSelect, Bool)
 			else
-				TabSelect.Visible = bool
+				TabSelect.Visible = Bool
 			end
 			if type(Funcs.ToggleParent) == "function" then
-				Funcs:ToggleParent(FadeHolder, bool, Containers)
-			elseif not bool then
-				FadeHolder.Parent = nil
+				Funcs:ToggleParent(Container, Bool, Containers)
 			else
-				FadeHolder.Parent = Containers
-				FadeHolder.GroupTransparency = 0
+				Container.Parent = Bool and Containers or nil
 			end
-			if bool then
+			if Bool then
 				scheduleCanvasRefresh()
 			end
 		end
@@ -525,15 +454,14 @@ local function attachTabApi(Window)
 		function Tab:Destroy()
 			if destroyed then return end
 			destroyed = true
-			SwitchToken += 1
 
 			if layoutConn then layoutConn:Disconnect() end
 			if absSizeConn then absSizeConn:Disconnect() end
 			if addedConn then addedConn:Disconnect() end
 			if removedConn then removedConn:Disconnect() end
+			if activatedConn then activatedConn:Disconnect() end
 			if enterConn then enterConn:Disconnect() end
 			if leaveConn then leaveConn:Disconnect() end
-			if activatedConn then activatedConn:Disconnect() end
 
 			for child, conn in pairs(childSizeConns) do
 				conn:Disconnect()
@@ -553,7 +481,7 @@ local function attachTabApi(Window)
 			end
 
 			TabSelect:Destroy()
-			FadeHolder:Destroy()
+			Container:Destroy()
 		end
 
 		if type(ctx.OnTabCreated) == "function" then
