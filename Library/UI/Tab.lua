@@ -210,7 +210,7 @@ local function attachTabApi(Window)
         Container.CanvasSize = UDim2.new(0, 0, 0, 0)
         Container.CanvasPosition = Vector2.zero
     else
-        Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + 20)
+        Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + 90)
     end
 end
 
