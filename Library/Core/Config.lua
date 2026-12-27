@@ -10,11 +10,11 @@ local Library = ctx.Library or {}
 ctx.Library = Library
 
 Library.Save = Library.Save or {
-	UISize = { 441, 275 },
+	UISize = { 544,255 },
 	TabSize = 135,
 	Theme = "Darker",
 	TabStyle = "Dock Moblie",
-	ScaleValue = 450,
+	ScaleValue = 380,
 	Opacity = 5,
 	FloatingButton = true,
 	Keybind = "RightControl",
