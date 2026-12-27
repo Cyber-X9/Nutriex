@@ -2,39 +2,27 @@ local ctx = ...
 ctx = (type(ctx) == "table") and ctx or {}
 
 local Services = ctx.Services or {}
-local HttpService = Services.HttpService or game:GetService("HttpService")
-local Players = Services.Players or game:GetService("Players")
+local TextService = Services.TextService or game:GetService("TextService")
 
 local Library = ctx.Library or {}
 ctx.Library = Library
+Library.Tabs = Library.Tabs or {}
 
 local Config = ctx.Config or {}
 local Signals = ctx.Signals or {}
 local Themes = ctx.Themes or {}
 local Elements = ctx.Elements or {}
 
-local Settings = Config.Settings or Library.Settings or {}
-local Flags = Config.Flags or Library.Flags or {}
-local Connection = Signals.Connection or Library.Connection or {}
-
+local Funcs = Signals.Funcs or {}
 local Create = Elements.Create
-local SetProps = Elements.SetProps
 local Make = Elements.Make
 local CreateTween = Elements.CreateTween
-local MakeDrag = Elements.MakeDrag
-local GetStr = Elements.GetStr
-local ConnectSave = Config.ConnectSave
-local SaveJson = Config.SaveJson
 local InsertTheme = Themes.InsertTheme or function(inst) return inst end
 
-local DialogModule = ctx.DialogModule
-
-local function hyperStr(val)
-	if type(GetStr) == "function" then
-		return GetStr(val)
-	end
-	return tostring(val or "")
-end
+local NORMAL_BOTTOM_PADDING = 20
+local DENSE_BOTTOM_PADDING = 44
+local DENSE_ELEMENT_THRESHOLD = 6
+local EXTRA_MARGIN_LIMIT = 24
 
 local function getCurrentTheme()
 	if type(Themes.GetCurrentTheme) == "function" then
@@ -43,17 +31,12 @@ local function getCurrentTheme()
 	return (Library.Themes and Library.Themes.Darker) or {}
 end
 
-local function getThemeValue(key, fallback)
+local function getThemeColor3(key, fallback)
+	if type(Themes.GetThemeColor3) == "function" then
+		return Themes.GetThemeColor3(key, fallback)
+	end
 	local theme = getCurrentTheme()
 	local val = theme and theme[key]
-	if val ~= nil then
-		return val
-	end
-	return fallback
-end
-
-local function getThemeColor3(key, fallback)
-	local val = getThemeValue(key, fallback)
 	if typeof(val) == "Color3" then
 		return val
 	end
@@ -61,36 +44,6 @@ local function getThemeColor3(key, fallback)
 		return val.Keypoints[1].Value
 	end
 	return fallback
-end
-
-local function getThemeSequence(key, fallback)
-	local val = getThemeValue(key, fallback)
-	if typeof(val) == "ColorSequence" then
-		return val
-	end
-	if typeof(val) == "Color3" then
-		return ColorSequence.new(val)
-	end
-	return ColorSequence.new(fallback or Color3.fromRGB(20, 20, 20))
-end
-
-local function resolveScreenGuiRoot()
-	if type(Config.resolveUiRoot) == "function" then
-		local root = Config.resolveUiRoot()
-		if root then return root end
-	end
-	if Services.CoreGui then
-		return Services.CoreGui
-	end
-	local lp = Players.LocalPlayer
-	return lp and lp:FindFirstChildOfClass("PlayerGui") or nil
-end
-
-local function genUiId(len)
-	if type(Config.genId) == "function" then
-		return Config.genId(len)
-	end
-	return "NutriexUI_" .. tostring(math.random(100000, 999999))
 end
 
 local function normalizeSidebarStyle(style)
@@ -103,597 +56,521 @@ local function normalizeSidebarStyle(style)
 	return "Sidebar Icon + Text"
 end
 
-function Library:MakeWindow(Configs)
-	Configs = Configs or {}
-	local WTitle = Configs[1] or Configs.Name or Configs.Title or "Nutriex Hub"
-	local WMiniText = Configs[2] or Configs.SubTitle or ""
-
-	Settings.ScriptFile = Configs[3] or Configs.SaveFolder or Settings.ScriptFile or "Nutriex_Config.json"
-	local configFile = (type(Settings.ScriptFile) == "string" and Settings.ScriptFile) or "Nutriex_Config.json"
-
-	local function LoadFile()
-		if not readfile or not isfile then return end
-
-		local success, exists = pcall(isfile, configFile)
-		if success and exists then
-			local readSuccess, content = pcall(readfile, configFile)
-			if readSuccess and type(content) == "string" then
-				local jsonSuccess, decoded = pcall(function() return HttpService:JSONDecode(content) end)
-				if jsonSuccess and type(decoded) == "table" then
-					for k, v in pairs(decoded) do
-						Flags[k] = v
-					end
-				end
-			end
-		end
-	end
-	LoadFile()
-
-	local SaveData = Library.Save or {}
-	local UISizeX = math.clamp((SaveData.UISize and SaveData.UISize[1]) or 480, 430, 1000)
-	local UISizeY = math.clamp((SaveData.UISize and SaveData.UISize[2]) or 290, 200, 500)
-
-	local scaleRef = math.clamp(tonumber(SaveData.ScaleValue) or 450, 300, 2000)
-	local function computeScale()
-		local cam = workspace.CurrentCamera
-		local vp = (cam and cam.ViewportSize) or Vector2.new(1280, 720)
-		return math.clamp(vp.Y / scaleRef, 0.65, 1.65)
-	end
-
-	local initialScale = computeScale()
-	local MainUIScale = ctx.MainUIScale
-	if not (MainUIScale and MainUIScale.Parent) then
-		MainUIScale = Create("UIScale", {
-			Scale = initialScale,
-			Name = genUiId(8)
-		})
-		ctx.MainUIScale = MainUIScale
-	else
-		MainUIScale.Scale = initialScale
-	end
-	ctx.UIScaleValue = initialScale
-
-	local ScreenGui = ctx.ScreenGui
-	if not (ScreenGui and ScreenGui.Parent) then
-		ScreenGui = Create("ScreenGui", resolveScreenGuiRoot(), {
-			Name = genUiId(14),
-			ResetOnSpawn = false,
-			ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-		}, {
-			MainUIScale
-		})
-		ctx.ScreenGui = ScreenGui
-	elseif MainUIScale.Parent ~= ScreenGui then
-		MainUIScale.Parent = ScreenGui
-	end
-
-	local viewportConn
-	local function refreshScale()
-		if not ScreenGui.Parent then
-			if viewportConn then viewportConn:Disconnect() viewportConn = nil end
-			return
-		end
-		local s = computeScale()
-		MainUIScale.Scale = s
-		ctx.UIScaleValue = s
-	end
-
-	if workspace.CurrentCamera then
-		viewportConn = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
-	end
-
-	local ValidTabStyles = {
-		["Sidebar Icon"] = true,
-		["Sidebar Icon + Text"] = true
-	}
-	local CurrentTabStyle = normalizeSidebarStyle(SaveData.TabStyle)
-
-	local function getSidebarWidth(style)
-		return (normalizeSidebarStyle(style) == "Sidebar Icon + Text") and 156 or 54
-	end
-
-	local function getContrastColor(themeColor, fallbackText)
-		if typeof(themeColor) ~= "Color3" then
-			return fallbackText
-		end
-		local lum = (themeColor.R * 0.299) + (themeColor.G * 0.587) + (themeColor.B * 0.114)
-		return (lum > 0.65) and Color3.fromRGB(20, 22, 28) or Color3.new(1, 1, 1)
-	end
-
-	local hub1 = getThemeValue("Color Hub 1", Color3.fromRGB(15, 15, 15))
-	local MainBgColor = typeof(hub1) == "Color3" and hub1 or Color3.fromRGB(255, 255, 255)
-
-	local MainFrame = InsertTheme(Create("ImageButton", ScreenGui, {
-		Size = UDim2.fromOffset(UISizeX, UISizeY),
-		Position = UDim2.new(0.5, -UISizeX / 2, 0.5, -UISizeY / 2),
-		BackgroundTransparency = (SaveData.Opacity or 5) / 100,
-		BackgroundColor3 = MainBgColor,
-		ClipsDescendants = true,
-		Name = "Hub",
-		AutoButtonColor = false
-	}), "Main")
-
-	InsertTheme(Create("UIGradient", MainFrame, {
-		Color = getThemeSequence("Color Hub 1", Color3.fromRGB(15, 15, 15)),
-		Rotation = 45
-	}), "Gradient")
-
-	local MainCorner = Make("Corner", MainFrame)
-	if MainCorner and MainCorner:IsA("UICorner") then
-		MainCorner.CornerRadius = UDim.new(0, 10)
-	end
-
-	InsertTheme(Make("Stroke", MainFrame, {
-		Color = getThemeColor3("Color Stroke", Color3.fromRGB(35, 35, 35)),
-		Transparency = 0.4
-	}), "Stroke")
-
-	MakeDrag(MainFrame)
-
-	local Components = Create("Folder", MainFrame, { Name = "Components" })
-	local DropdownHolder = Create("Folder", ScreenGui, { Name = "Dropdown" })
-
-	local TopBar = Create("Frame", Components, {
-		Size = UDim2.new(1, 0, 0, 32),
-		BackgroundTransparency = 1,
-		Name = "Top Bar"
-	})
-
-	local Title = InsertTheme(Create("TextLabel", TopBar, {
-		Position = UDim2.new(0, 15, 0.5, 0),
-		AnchorPoint = Vector2.new(0, 0.5),
-		AutomaticSize = Enum.AutomaticSize.XY,
-		Text = WTitle,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextSize = 13,
-		TextColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
-		BackgroundTransparency = 1,
-		Font = Enum.Font.Ubuntu,
-		Name = "Title"
-	}), "Text")
-
-	local SubTitle = InsertTheme(Create("TextLabel", Title, {
-		Size = UDim2.fromScale(0, 1),
-		AutomaticSize = Enum.AutomaticSize.X,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(1, 6, 0.85, 0),
-		Text = WMiniText,
-		TextColor3 = getThemeColor3("Color Dark Text", Color3.fromRGB(130, 130, 130)),
-		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Bottom,
-		TextSize = 9,
-		Font = Enum.Font.Ubuntu,
-		Name = "SubTitle"
-	}), "DarkText")
-
-	local TabScrollPadding = Create("UIPadding", {
-		PaddingLeft = UDim.new(0, 8),
-		PaddingRight = UDim.new(0, 8),
-		PaddingTop = UDim.new(0, 8),
-		PaddingBottom = UDim.new(0, 8)
-	})
-
-	local TabScrollLayout = Create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Vertical,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Top,
-		Padding = UDim.new(0, 6),
-		SortOrder = Enum.SortOrder.LayoutOrder
-	})
-
-	local sidebarWidth = getSidebarWidth(CurrentTabStyle)
-	local topBarHeight = TopBar.Size.Y.Offset
-
-	local MainScroll = InsertTheme(Create("ScrollingFrame", Components, {
-		Size = UDim2.new(0, sidebarWidth, 1, -(topBarHeight + 10)),
-		Position = UDim2.new(0, 6, 0, topBarHeight),
-		AnchorPoint = Vector2.new(0, 0),
-		ScrollBarThickness = 2,
-		BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(20, 20, 26)),
-		BackgroundTransparency = 0.25,
-		ScrollBarImageTransparency = 0.35,
-		ScrollBarImageColor3 = getThemeColor3("Color Theme", Color3.fromRGB(255, 255, 255)),
-		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ClipsDescendants = true,
-		BorderSizePixel = 0,
-		ZIndex = 10,
-		Name = "Tab Sidebar"
-	}, {
-		TabScrollPadding,
-		TabScrollLayout
-	}), "ScrollBar")
-	Make("Corner", MainScroll, UDim.new(0, 10))
-	InsertTheme(Make("Stroke", MainScroll, {
-		Color = getThemeColor3("Color Stroke", Color3.fromRGB(45, 48, 62)),
-		Transparency = 0.55,
-		Thickness = 1
-	}), "Stroke")
-
-	local Containers = Create("Frame", Components, {
-		Size = UDim2.new(1, -(sidebarWidth + 18), 1, -(topBarHeight + 10)),
-		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.new(0, sidebarWidth + 12, 0, topBarHeight),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		Name = "Containers"
-	})
-
-	local ControlSize1 = MakeDrag(Create("ImageButton", MainFrame, {
-		Size = UDim2.new(0, 35, 0, 35),
-		Position = UDim2.fromOffset(UISizeX, UISizeY),
-		Active = true,
-		AnchorPoint = Vector2.new(0.8, 0.8),
-		BackgroundTransparency = 1,
-		ZIndex = 20,
-		Name = "Control Hub Size"
-	}))
-
-	local Minimized = false
-	local SaveSize = MainFrame.Size
-	local ContainerList = {}
-	local TabEntries = {}
-	local ThemeRefreshers = {}
-	local StyleListeners = {}
-
-	local function registerThemeRefresher(fn)
-		table.insert(ThemeRefreshers, fn)
-	end
-
-	local function registerStyleListener(fn)
-		table.insert(StyleListeners, fn)
-	end
-
-	local function setContainersScroll(enabled)
-		for _, Frame in ipairs(ContainerList) do
-			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
-				Frame.ScrollingEnabled = enabled
-				Frame.ScrollBarImageTransparency = enabled and 0.25 or 1
-			end
-		end
-	end
-
-	local function syncContainersPadding()
-		for _, Frame in ipairs(ContainerList) do
-			if Frame and Frame.Parent and Frame:IsA("ScrollingFrame") then
-				local spacer = Frame:FindFirstChild("NutriexBottomSpacer")
-				if spacer then
-					spacer:Destroy()
-				end
-			end
-		end
-	end
-
-	local function UpdateLayout()
-		if Minimized then return end
-
-		local Pos1 = ControlSize1.Position
-		local NewWidth = math.clamp(Pos1.X.Offset, 430, 1000)
-		local NewHeight = math.clamp(Pos1.Y.Offset, 200, 500)
-
-		if ControlSize1.Position.X.Offset ~= NewWidth or ControlSize1.Position.Y.Offset ~= NewHeight then
-			ControlSize1.Position = UDim2.fromOffset(NewWidth, NewHeight)
-		end
-		MainFrame.Size = UDim2.fromOffset(NewWidth, NewHeight)
-
-		local topH = TopBar.Size.Y.Offset
-		local sideW = getSidebarWidth(CurrentTabStyle)
-
-		MainScroll.Size = UDim2.new(0, sideW, 1, -(topH + 10))
-		MainScroll.Position = UDim2.new(0, 6, 0, topH)
-		MainScroll.AnchorPoint = Vector2.new(0, 0)
-		MainScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-		MainScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-
-		Containers.Position = UDim2.new(0, sideW + 12, 0, topH)
-		Containers.Size = UDim2.new(1, -(sideW + 18), 1, -(topH + 10))
-
-		syncContainersPadding()
-
-		for _, tabData in ipairs(Library.Tabs or {}) do
-			local fn = tabData and tabData.func and tabData.func.RefreshCanvas
-			if type(fn) == "function" then
-				pcall(fn)
-			end
-		end
-	end
-
-	ControlSize1:GetPropertyChangedSignal("Position"):Connect(UpdateLayout)
-
-	if type(ConnectSave) == "function" then
-		ConnectSave(ControlSize1, function()
-			if not Minimized and type(SaveJson) == "function" then
-				Library.Save = Library.Save or {}
-				Library.Save.UISize = { MainFrame.Size.X.Offset, MainFrame.Size.Y.Offset }
-				SaveJson(configFile, Library.Save)
-			end
-		end)
-	end
-
-	local ButtonsFolder = Create("Folder", TopBar, { Name = "Buttons" })
-
-	local CloseButton = InsertTheme(Create("ImageButton", {
-		Size = UDim2.new(0, 15, 0, 15),
-		Position = UDim2.new(1, -12, 0.5, 0),
-		AnchorPoint = Vector2.new(1, 0.5),
-		BackgroundTransparency = 1,
-		Image = "rbxassetid://10747384394",
-		ImageTransparency = 0.3,
-		ImageColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
-		AutoButtonColor = false,
-		Name = "Close"
-	}), "Text")
-
-	local MinimizeButton = InsertTheme(Create("ImageButton", {
-		Size = UDim2.new(0, 15, 0, 15),
-		Position = UDim2.new(1, -34, 0.5, 0),
-		AnchorPoint = Vector2.new(1, 0.5),
-		BackgroundTransparency = 1,
-		Image = "rbxassetid://10734896206",
-		ImageTransparency = 0.3,
-		ImageColor3 = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)),
-		AutoButtonColor = false,
-		Name = "Minimize"
-	}), "Text")
-
-	CloseButton.Parent = ButtonsFolder
-	MinimizeButton.Parent = ButtonsFolder
-
-	CloseButton.MouseEnter:Connect(function()
-		CreateTween({ CloseButton, "ImageTransparency", 0, 0.15 })
-		CreateTween({ CloseButton, "ImageColor3", Color3.fromRGB(255, 75, 75), 0.15 })
-	end)
-	CloseButton.MouseLeave:Connect(function()
-		CreateTween({ CloseButton, "ImageTransparency", 0.3, 0.15 })
-		CreateTween({ CloseButton, "ImageColor3", getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245)), 0.15 })
-	end)
-
-	MinimizeButton.MouseEnter:Connect(function()
-		CreateTween({ MinimizeButton, "ImageTransparency", 0, 0.15 })
-	end)
-	MinimizeButton.MouseLeave:Connect(function()
-		CreateTween({ MinimizeButton, "ImageTransparency", 0.3, 0.15 })
-	end)
-
-	local Window = {}
-	local WaitClick = false
-
-	Window._State = {
-		ScreenGui = ScreenGui,
-		MainFrame = MainFrame,
-		MainScroll = MainScroll,
-		Containers = Containers,
-		DropdownHolder = DropdownHolder,
-		ContainerList = ContainerList,
-		TabEntries = TabEntries,
-		ThemeRefreshers = ThemeRefreshers,
-		RegisterThemeRefresher = registerThemeRefresher,
-		RegisterStyleListener = registerStyleListener,
-		GetCurrentTabStyle = function() return CurrentTabStyle end,
-		GetContrastColor = getContrastColor,
-		UpdateLayout = UpdateLayout,
-		HyperStr = hyperStr,
-		Minimized = Minimized,
-	}
-
-	function Window:SetScale(newRef)
-		scaleRef = math.clamp(tonumber(newRef) or 450, 300, 2000)
-		Library.Save = Library.Save or {}
-		Library.Save.ScaleValue = scaleRef
-		refreshScale()
-		if type(SaveJson) == "function" then
-			pcall(SaveJson, configFile, Library.Save)
-		end
-	end
-
-	function Window:GetTabStyle()
-		return CurrentTabStyle
-	end
-
-	function Window:SetTabStyle(style)
-		local normalized = normalizeSidebarStyle(style)
-		if not ValidTabStyles[normalized] then
-			normalized = "Sidebar Icon + Text"
-		end
-		CurrentTabStyle = normalized
-		Library.Save = Library.Save or {}
-		Library.Save.TabStyle = normalized
-		if type(SaveJson) == "function" then
-			pcall(SaveJson, configFile, Library.Save)
-		end
-
-		local withText = normalized == "Sidebar Icon + Text"
-
-		TabScrollLayout.FillDirection = Enum.FillDirection.Vertical
-		TabScrollLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		TabScrollLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-		TabScrollLayout.Padding = UDim.new(0, 6)
-		TabScrollPadding.PaddingLeft = UDim.new(0, 8)
-		TabScrollPadding.PaddingRight = UDim.new(0, 8)
-		TabScrollPadding.PaddingTop = UDim.new(0, 8)
-		TabScrollPadding.PaddingBottom = UDim.new(0, 8)
-
-		for _, entry in ipairs(TabEntries) do
-			if entry.TabSelect and entry.TabSelect.Parent then
-				entry.Selected.Visible = false
-
-				if withText then
-					entry.TabSelect.Size = UDim2.new(1, 0, 0, 32)
-					if entry.HasIcon then
-						entry.LabelIcon.Visible = true
-						entry.LabelIcon.AnchorPoint = Vector2.new(0, 0.5)
-						entry.LabelIcon.Position = UDim2.new(0, 10, 0.5, 0)
-						entry.LabelIcon.Size = UDim2.fromOffset(14, 14)
-						entry.LabelTitle.Position = UDim2.fromOffset(30, 0)
-						entry.LabelTitle.Size = UDim2.new(1, -38, 1, 0)
-					else
-						entry.LabelTitle.Position = UDim2.fromOffset(10, 0)
-						entry.LabelTitle.Size = UDim2.new(1, -20, 1, 0)
-					end
-					entry.LabelTitle.Visible = true
-					entry.LabelTitle.TextTruncate = Enum.TextTruncate.AtEnd
-				else
-					entry.TabSelect.Size = UDim2.new(1, 0, 0, 36)
-					entry.LabelTitle.Visible = false
-					if entry.HasIcon then
-						entry.LabelIcon.Visible = true
-						entry.LabelIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-						entry.LabelIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
-						entry.LabelIcon.Size = UDim2.fromOffset(17, 17)
-					end
-				end
-			end
-		end
-
-		UpdateLayout()
-
-		task.defer(function()
-			for i = #StyleListeners, 1, -1 do
-				local fn = StyleListeners[i]
-				local ok = pcall(fn, normalized)
-				if not ok then
-					table.remove(StyleListeners, i)
-				end
-			end
-		end)
-	end
-
-	if Connection and type(Connection.AddConnection) == "function" then
-		Connection:AddConnection("ThemeChanged", function()
-			for i = #ThemeRefreshers, 1, -1 do
-				local fn = ThemeRefreshers[i]
-				local ok = pcall(fn)
-				if not ok then
-					table.remove(ThemeRefreshers, i)
-				end
-			end
-		end)
-	end
-
-	local function destroyGui()
-		if viewportConn then viewportConn:Disconnect() viewportConn = nil end
-		if ScreenGui and ScreenGui.Parent then
-			ScreenGui:Destroy()
-		end
-	end
-
-	function Window:CloseBtn()
-		if typeof(Window.Dialog) == "function" then
-			Window:Dialog({
-				Title = "Close",
-				Text = "You Want Close Nutriex Hub?",
-				Options = {
-					{ "Confirm", destroyGui },
-					{ "Cancel" }
-				}
-			})
-		else
-			destroyGui()
-		end
-	end
-
-	function Window:MinimizeBtn()
-		if WaitClick then return end
-		WaitClick = true
-
-		local ok, err = pcall(function()
-			if Minimized then
-				MinimizeButton.Image = "rbxassetid://10734896206"
-				CreateTween({ MainFrame, "Size", SaveSize, 0.22, true })
-				ControlSize1.Visible = true
-				MainScroll.Visible = true
-				Containers.Visible = true
-				setContainersScroll(true)
-				Minimized = false
-			else
-				MinimizeButton.Image = "rbxassetid://10734924532"
-				SaveSize = MainFrame.Size
-				ControlSize1.Visible = false
-				MainScroll.Visible = false
-				Containers.Visible = false
-				setContainersScroll(false)
-				CreateTween({ MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, TopBar.Size.Y.Offset), 0.22, true })
-				Minimized = true
-			end
-		end)
-
-		Window._State.Minimized = Minimized
-		WaitClick = false
-		if not ok then
-			warn("[Nutriex] MinimizeBtn error: " .. tostring(err))
-		end
-	end
-
-	function Window:Minimize()
-		MainFrame.Visible = not MainFrame.Visible
-	end
-
-	CloseButton.Activated:Connect(function() Window:CloseBtn() end)
-	MinimizeButton.Activated:Connect(function() Window:MinimizeBtn() end)
-
-	function Window:AddMinimizeButton(MinConfigs)
-		MinConfigs = MinConfigs or {}
-		local Button = MakeDrag(InsertTheme(Create("ImageButton", ScreenGui, {
-			Size = UDim2.fromOffset(35, 35),
-			Position = UDim2.fromScale(0.08, 0.22),
-			BackgroundTransparency = 0.2,
-			BackgroundColor3 = getThemeColor3("Color Hub 2", Color3.fromRGB(20, 20, 20)),
-			ImageColor3 = Color3.new(1, 1, 1),
-			ImageTransparency = 0,
-			AutoButtonColor = false,
-			Name = "FloatingMinimizeBtn"
-		}), "Frame"))
-
-		Button:SetAttribute("KeepImageColor", true)
-
-		local Stroke, Corner
-		if MinConfigs.Corner then
-			Corner = Make("Corner", Button)
-			SetProps(Corner, MinConfigs.Corner)
-		end
-		if MinConfigs.Stroke then
-			Stroke = InsertTheme(Make("Stroke", Button), "Stroke")
-			SetProps(Stroke, MinConfigs.Stroke)
-		end
-		if MinConfigs.Button then
-			SetProps(Button, MinConfigs.Button)
-			if MinConfigs.Button.ImageColor3 == nil then
-				Button.ImageColor3 = Color3.new(1, 1, 1)
-			end
-			if MinConfigs.Button.ImageTransparency == nil then
-				Button.ImageTransparency = 0
-			end
-		end
-
-		Button.Activated:Connect(function() Window:Minimize() end)
-		return { Stroke = Stroke, Corner = Corner, Button = Button }
-	end
-
-	function Window:Set(Val1, Val2)
-		if type(Val1) == "string" then Title.Text = Val1 end
-		if type(Val2) == "string" then SubTitle.Text = Val2 end
-	end
-
-	function Window:Dialog(Configs)
-		local mod = DialogModule or ctx.DialogModule
-		if mod and type(mod.Open) == "function" then
-			return mod.Open(Window._State, Window, Configs)
-		end
-		return nil
-	end
-
-	if DialogModule and type(DialogModule.Attach) == "function" then
-		DialogModule.Attach(Window)
-	end
-
-	if type(ctx.OnWindowCreated) == "function" then
-		pcall(ctx.OnWindowCreated, Window, ctx)
-	end
-
-	return Window
+local function computeTabWidth(title, hasIcon)
+	local textBounds = TextService:GetTextSize(tostring(title or "Tab!"), 10, Enum.Font.Ubuntu, Vector2.new(240, 28))
+	return math.clamp((hasIcon and 38 or 24) + textBounds.X + 16, 76, 152)
 end
 
-ctx.Window = Library.MakeWindow
-return Library.MakeWindow
+local function attachTabApi(Window)
+	if type(Window) ~= "table" then return end
+
+	local state = Window._State or {}
+	local MainScroll = state.MainScroll
+	local Containers = state.Containers
+	local ContainerList = state.ContainerList or {}
+	local TabEntries = state.TabEntries or {}
+	local registerThemeRefresher = state.RegisterThemeRefresher or function() end
+	local registerStyleListener = state.RegisterStyleListener or function() end
+	local getContrastColor = state.GetContrastColor or function(_, fallback) return fallback end
+
+	local FirstTab = false
+
+	function Window:SelectTab(tabSelect)
+		if type(tabSelect) == "number" and Library.Tabs[tabSelect] then
+			local entry = Library.Tabs[tabSelect]
+			if entry.func and type(entry.func.Enable) == "function" then
+				entry.func:Enable()
+			end
+			return
+		end
+		for _, tabData in pairs(Library.Tabs) do
+			if tabSelect and tabData.Cont == tabSelect.Cont and tabData.func and type(tabData.func.Enable) == "function" then
+				tabData.func:Enable()
+				return
+			end
+		end
+	end
+
+	function Window:MakeTab(paste, configs)
+		if type(paste) == "table" then
+			configs = paste
+		end
+		configs = configs or {}
+
+		local rawStyle = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle())
+			or (Library.Save and Library.Save.TabStyle)
+			or "Sidebar Icon + Text"
+		local currentStyle = normalizeSidebarStyle(rawStyle)
+
+		local TName = configs[1] or configs.Title or configs.Name or "Tab!"
+		local TIcon = configs[2] or configs.Icon or ""
+
+		if type(Library.GetIcon) == "function" then
+			TIcon = Library:GetIcon(TIcon)
+		end
+
+		if type(TIcon) ~= "string" or not TIcon:find("rbxassetid://") or TIcon:gsub("rbxassetid://", ""):len() < 6 then
+			TIcon = false
+		end
+
+		local hasIcon = TIcon and true or false
+		local tabWidth = computeTabWidth(TName, hasIcon)
+
+		local isFirst = not FirstTab
+		local withText = currentStyle == "Sidebar Icon + Text"
+		local initTheme = getThemeColor3("Color Theme", Color3.fromRGB(28, 122, 198))
+		local initText = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
+		local activeFg = getContrastColor(initTheme, initText)
+
+		local TabSelect = Make("Button", MainScroll, {
+			Size = withText and UDim2.new(1, 0, 0, 32) or UDim2.new(1, 0, 0, 36),
+			BackgroundColor3 = initTheme,
+			BackgroundTransparency = isFirst and 0.06 or 1,
+			ClipsDescendants = false,
+			AutoButtonColor = false,
+			ZIndex = 12
+		})
+		Make("Corner", TabSelect, UDim.new(0, 9))
+
+		local TabStroke = InsertTheme(Create("UIStroke", TabSelect, {
+			Color = initTheme,
+			Thickness = 1,
+			Transparency = isFirst and 0.35 or 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		}), "Theme")
+
+		local LabelIcon = InsertTheme(Create("ImageLabel", TabSelect, {
+			Position = withText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0),
+			Size = withText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17),
+			AnchorPoint = withText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5),
+			Image = TIcon or "",
+			BackgroundTransparency = 1,
+			ImageTransparency = isFirst and 0 or 0.35,
+			ImageColor3 = isFirst and activeFg or initText,
+			Visible = hasIcon,
+			ZIndex = 14
+		}), "Text")
+
+		local LabelTitle = InsertTheme(Create("TextLabel", TabSelect, {
+			Size = hasIcon and UDim2.new(1, -34, 1, 0) or UDim2.new(1, -18, 1, 0),
+			Position = UDim2.fromOffset(hasIcon and 30 or 10, 0),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.Ubuntu,
+			Text = TName,
+			TextColor3 = isFirst and activeFg or initText,
+			TextSize = 11,
+			TextXAlignment = hasIcon and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
+			TextTransparency = isFirst and 0 or 0.35,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Visible = withText,
+			ZIndex = 14
+		}), "Text")
+
+		local Selected = Create("Frame", TabSelect, {
+			Visible = false,
+			Size = UDim2.new(0, 0, 0, 0)
+		})
+
+		local TabPadding = Create("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
+			PaddingTop = UDim.new(0, 10),
+			PaddingBottom = UDim.new(0, NORMAL_BOTTOM_PADDING)
+		})
+
+		local TabLayout = Create("UIListLayout", {
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder
+		})
+
+		local safeName = TName:gsub("[%s%W]+", "_")
+
+		local FadeHolder = Create("CanvasGroup", {
+			Size = UDim2.fromScale(1, 1),
+			Position = UDim2.fromOffset(0, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			GroupTransparency = isFirst and 0 or 1,
+			Name = ("TabFade_%s"):format(safeName)
+		})
+
+		local Container = InsertTheme(Create("ScrollingFrame", FadeHolder, {
+			Size = UDim2.fromScale(1, 1),
+			Position = UDim2.fromOffset(0, 0),
+			ScrollBarThickness = 2,
+			ScrollingEnabled = true,
+			ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+			BackgroundTransparency = 1,
+			ScrollBarImageTransparency = 0.25,
+			ScrollBarImageColor3 = initTheme,
+			AutomaticCanvasSize = Enum.AutomaticSize.None,
+			ScrollingDirection = Enum.ScrollingDirection.Y,
+			ClipsDescendants = true,
+			BorderSizePixel = 0,
+			CanvasSize = UDim2.new(0, 0, 0, 0),
+			Name = ("Container_%s"):format(safeName)
+		}, {
+			TabPadding,
+			TabLayout
+		}), "ScrollBar")
+
+		local refreshScheduled = false
+
+		local function countDirectElements()
+			local count = 0
+			for _, child in ipairs(Container:GetChildren()) do
+				if child:IsA("GuiObject") and child.Visible then
+					count += 1
+				end
+			end
+			return count
+		end
+
+		local function refreshCanvasSize()
+			if not Container or not Container.Parent then return end
+
+			local elementCount = countDirectElements()
+			local targetPad = (elementCount >= DENSE_ELEMENT_THRESHOLD)
+				and DENSE_BOTTOM_PADDING
+				or NORMAL_BOTTOM_PADDING
+
+			if TabPadding.PaddingBottom.Offset ~= targetPad then
+				TabPadding.PaddingBottom = UDim.new(0, targetPad)
+			end
+
+			local contentY = TabLayout.AbsoluteContentSize.Y
+			local padY = TabPadding.PaddingTop.Offset + targetPad
+			local viewH = Container.AbsoluteSize.Y
+
+			if viewH <= 0 or (contentY + padY) <= viewH then
+				Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+				Container.CanvasPosition = Vector2.zero
+			else
+				Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + EXTRA_MARGIN_LIMIT)
+			end
+		end
+
+		local function scheduleCanvasRefresh()
+			if refreshScheduled then return end
+			refreshScheduled = true
+			task.defer(function()
+				refreshScheduled = false
+				refreshCanvasSize()
+			end)
+		end
+
+		local childSizeConns = {}
+		local function bindChildSize(child)
+			if child:IsA("GuiObject") and not childSizeConns[child] then
+				childSizeConns[child] = child:GetPropertyChangedSignal("Size"):Connect(scheduleCanvasRefresh)
+			end
+		end
+
+		for _, existing in ipairs(Container:GetChildren()) do
+			bindChildSize(existing)
+		end
+
+		local layoutConn = TabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(scheduleCanvasRefresh)
+		local absSizeConn = Container:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleCanvasRefresh)
+		local addedConn = Container.ChildAdded:Connect(function(child)
+			bindChildSize(child)
+			scheduleCanvasRefresh()
+		end)
+		local removedConn = Container.ChildRemoved:Connect(function(child)
+			if childSizeConns[child] then
+				childSizeConns[child]:Disconnect()
+				childSizeConns[child] = nil
+			end
+			scheduleCanvasRefresh()
+		end)
+
+		table.insert(ContainerList, Container)
+		if isFirst then
+			FadeHolder.Parent = Containers
+			scheduleCanvasRefresh()
+		end
+
+		local Tab = {
+			Enabled = isFirst,
+			Name = TName,
+			Cont = Container,
+			Holder = FadeHolder,
+			RefreshCanvas = refreshCanvasSize,
+			_State = {
+				Container = Container,
+				FadeHolder = FadeHolder,
+				RefreshCanvas = refreshCanvasSize,
+			}
+		}
+
+		local SwitchToken = 0
+		local LastSwitch = 0
+		local isHovering = false
+		local destroyed = false
+
+		local function applyTabVisual(active, hover)
+			if destroyed or not TabSelect or not TabSelect.Parent then return end
+			local rawNow = (type(state.GetCurrentTabStyle) == "function" and state.GetCurrentTabStyle()) or currentStyle
+			local styleNow = normalizeSidebarStyle(rawNow)
+			local showText = styleNow == "Sidebar Icon + Text"
+			local currentTheme = getThemeColor3("Color Theme", Color3.fromRGB(28, 122, 198))
+			local currentText = getThemeColor3("Color Text", Color3.fromRGB(245, 245, 245))
+			local currentSurface = getThemeColor3("Color Hub 2", Color3.fromRGB(28, 28, 34))
+			local activeFgColor = getContrastColor(currentTheme, currentText)
+
+			Selected.Visible = false
+			TabSelect.Size = showText and UDim2.new(1, 0, 0, 32) or UDim2.new(1, 0, 0, 36)
+
+			if active then
+				CreateTween({ TabSelect, "BackgroundColor3", currentTheme, 0.16 })
+				CreateTween({ TabSelect, "BackgroundTransparency", 0.08, 0.16 })
+				CreateTween({ TabStroke, "Transparency", 0.35, 0.14 })
+				if hasIcon then
+					LabelIcon.Visible = true
+					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
+					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
+					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
+					CreateTween({ LabelIcon, "ImageColor3", activeFgColor, 0.14 })
+					CreateTween({ LabelIcon, "ImageTransparency", 0, 0.14 })
+				end
+				if showText then
+					LabelTitle.Visible = true
+					CreateTween({ LabelTitle, "TextColor3", activeFgColor, 0.14 })
+					CreateTween({ LabelTitle, "TextTransparency", 0, 0.14 })
+				else
+					LabelTitle.Visible = false
+				end
+			elseif hover then
+				CreateTween({ TabSelect, "BackgroundColor3", currentSurface, 0.14 })
+				CreateTween({ TabSelect, "BackgroundTransparency", 0.35, 0.14 })
+				CreateTween({ TabStroke, "Transparency", 0.75, 0.14 })
+				if hasIcon then
+					LabelIcon.Visible = true
+					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
+					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
+					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
+					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
+					CreateTween({ LabelIcon, "ImageTransparency", 0.15, 0.14 })
+				end
+				if showText then
+					LabelTitle.Visible = true
+					CreateTween({ LabelTitle, "TextColor3", currentText, 0.14 })
+					CreateTween({ LabelTitle, "TextTransparency", 0.18, 0.14 })
+				else
+					LabelTitle.Visible = false
+				end
+			else
+				CreateTween({ TabSelect, "BackgroundTransparency", 1, 0.14 })
+				CreateTween({ TabStroke, "Transparency", 1, 0.14 })
+				if hasIcon then
+					LabelIcon.Visible = true
+					LabelIcon.AnchorPoint = showText and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
+					LabelIcon.Position = showText and UDim2.new(0, 10, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0)
+					LabelIcon.Size = showText and UDim2.fromOffset(14, 14) or UDim2.fromOffset(17, 17)
+					CreateTween({ LabelIcon, "ImageColor3", currentText, 0.14 })
+					CreateTween({ LabelIcon, "ImageTransparency", 0.35, 0.14 })
+				end
+				if showText then
+					LabelTitle.Visible = true
+					CreateTween({ LabelTitle, "TextColor3", currentText, 0.14 })
+					CreateTween({ LabelTitle, "TextTransparency", 0.35, 0.14 })
+				else
+					LabelTitle.Visible = false
+				end
+			end
+		end
+
+		registerThemeRefresher(function()
+			if destroyed or not TabSelect or not TabSelect.Parent then return end
+			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
+		end)
+
+		registerStyleListener(function()
+			if destroyed or not TabSelect or not TabSelect.Parent then return end
+			applyTabVisual(Tab.Enabled, isHovering and not Tab.Enabled)
+			if Tab.Enabled then
+				scheduleCanvasRefresh()
+			end
+		end)
+
+		local enterConn = TabSelect.MouseEnter:Connect(function()
+			isHovering = true
+			if not Tab.Enabled then applyTabVisual(false, true) end
+		end)
+		local leaveConn = TabSelect.MouseLeave:Connect(function()
+			isHovering = false
+			if not Tab.Enabled then applyTabVisual(false, false) end
+		end)
+
+		local function pulseCanvasRefresh(token)
+			for i = 1, 4 do
+				task.delay(i * 0.06, function()
+					if not destroyed and token == SwitchToken and Tab.Enabled then
+						refreshCanvasSize()
+					end
+				end)
+			end
+		end
+
+		local function enableTab()
+			if destroyed then return end
+			local now = os.clock()
+			if now - LastSwitch < 0.08 then return end
+			if FadeHolder.Parent == Containers and Tab.Enabled and FadeHolder.GroupTransparency <= 0.05 then return end
+			LastSwitch = now
+
+			SwitchToken += 1
+			local currentToken = SwitchToken
+
+			for _, tabData in ipairs(Library.Tabs) do
+				if tabData.Cont ~= Container and tabData.func and type(tabData.func.Disable) == "function" then
+					tabData.func:Disable()
+				end
+			end
+
+			Tab.Enabled = true
+			FadeHolder.Parent = Containers
+			Container.CanvasPosition = Vector2.new(0, 0)
+			FadeHolder.GroupTransparency = 1
+			FadeHolder.Position = UDim2.fromOffset(0, 0)
+
+			applyTabVisual(true, false)
+			CreateTween({ FadeHolder, "GroupTransparency", 0, 0.20 })
+
+			scheduleCanvasRefresh()
+			pulseCanvasRefresh(currentToken)
+		end
+
+		local activatedConn = TabSelect.Activated:Connect(enableTab)
+		FirstTab = true
+
+		local registryEntry = {
+			TabInfo = { Name = TName, Icon = TIcon },
+			func = Tab,
+			Cont = Container
+		}
+		table.insert(Library.Tabs, registryEntry)
+
+		local tabEntry = {
+			Tab = Tab,
+			TabSelect = TabSelect,
+			LabelIcon = LabelIcon,
+			LabelTitle = LabelTitle,
+			Selected = Selected,
+			HasIcon = hasIcon,
+			DefaultWidth = tabWidth
+		}
+		table.insert(TabEntries, tabEntry)
+
+		applyTabVisual(Tab.Enabled, false)
+		scheduleCanvasRefresh()
+
+		function Tab:Disable()
+			self.Enabled = false
+			SwitchToken += 1
+			local currentToken = SwitchToken
+			applyTabVisual(false, false)
+
+			if FadeHolder.Parent == Containers then
+				CreateTween({ FadeHolder, "GroupTransparency", 1, 0.14 })
+			end
+
+			task.delay(0.16, function()
+				if not destroyed and currentToken == SwitchToken and not self.Enabled and FadeHolder.Parent == Containers then
+					FadeHolder.Parent = nil
+					FadeHolder.Position = UDim2.fromOffset(0, 0)
+				end
+			end)
+		end
+
+		function Tab:Enable()
+			enableTab()
+		end
+
+		function Tab:SetTitle(newTitle)
+			if type(newTitle) == "string" then
+				TName = newTitle
+				Tab.Name = TName
+				registryEntry.TabInfo.Name = TName
+				LabelTitle.Text = TName
+				tabEntry.DefaultWidth = computeTabWidth(TName, hasIcon)
+				local updatedName = TName:gsub("[%s%W]+", "_")
+				Container.Name = ("Container_%s"):format(updatedName)
+				FadeHolder.Name = ("TabFade_%s"):format(updatedName)
+				if type(state.UpdateLayout) == "function" then
+					task.defer(state.UpdateLayout)
+				end
+			end
+		end
+
+		function Tab:Visible(bool)
+			if type(Funcs.ToggleVisible) == "function" then
+				Funcs:ToggleVisible(TabSelect, bool)
+			else
+				TabSelect.Visible = bool
+			end
+			if type(Funcs.ToggleParent) == "function" then
+				Funcs:ToggleParent(FadeHolder, bool, Containers)
+			elseif not bool then
+				FadeHolder.Parent = nil
+			else
+				FadeHolder.Parent = Containers
+				FadeHolder.GroupTransparency = 0
+			end
+			if bool then
+				scheduleCanvasRefresh()
+			end
+		end
+
+		function Tab:Destroy()
+			if destroyed then return end
+			destroyed = true
+			SwitchToken += 1
+
+			if layoutConn then layoutConn:Disconnect() end
+			if absSizeConn then absSizeConn:Disconnect() end
+			if addedConn then addedConn:Disconnect() end
+			if removedConn then removedConn:Disconnect() end
+			if enterConn then enterConn:Disconnect() end
+			if leaveConn then leaveConn:Disconnect() end
+			if activatedConn then activatedConn:Disconnect() end
+
+			for child, conn in pairs(childSizeConns) do
+				conn:Disconnect()
+				childSizeConns[child] = nil
+			end
+			for i, c in ipairs(ContainerList) do
+				if c == Container then table.remove(ContainerList, i) break end
+			end
+			for i, entry in ipairs(TabEntries) do
+				if entry == tabEntry then table.remove(TabEntries, i) break end
+			end
+			for i = #Library.Tabs, 1, -1 do
+				if Library.Tabs[i] == registryEntry then
+					table.remove(Library.Tabs, i)
+					break
+				end
+			end
+
+			TabSelect:Destroy()
+			FadeHolder:Destroy()
+		end
+
+		if type(ctx.OnTabCreated) == "function" then
+			pcall(ctx.OnTabCreated, Tab, Window, ctx)
+		end
+
+		return Tab
+	end
+end
+
+local prevHook = ctx.OnWindowCreated
+ctx.OnWindowCreated = function(Window, context)
+	attachTabApi(Window)
+	if type(prevHook) == "function" then
+		prevHook(Window, context)
+	end
+end
+
+ctx.Tab = { Attach = attachTabApi }
+return ctx.Tab
