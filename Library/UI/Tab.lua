@@ -19,9 +19,6 @@ local Make = Elements.Make
 local CreateTween = Elements.CreateTween
 local InsertTheme = Themes.InsertTheme or function(inst) return inst end
 
-local BOTTOM_PADDING_LIMIT = 56
-local EXTRA_MARGIN_LIMIT = 24
-
 local function getCurrentTheme()
 	if type(Themes.GetCurrentTheme) == "function" then
 		return Themes.GetCurrentTheme()
