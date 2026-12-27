@@ -201,22 +201,49 @@ local function attachTabApi(Window)
 			TabLayout
 		}), "ScrollBar")
 
-		local refreshScheduled = false
-		local function refreshCanvasSize()
-			if not Container or not Container.Parent then return end
+local refreshScheduled = false
+local NORMAL_BOTTOM_PADDING = 20
+local DENSE_BOTTOM_PADDING = 44
+local DENSE_ELEMENT_THRESHOLD = 6
+local EXTRA_MARGIN_LIMIT = 24
 
-			local contentY = TabLayout.AbsoluteContentSize.Y
-			local padY = TabPadding.PaddingTop.Offset + math.min(TabPadding.PaddingBottom.Offset, BOTTOM_PADDING_LIMIT)
-			local viewH = Container.AbsoluteSize.Y
+local lastBottomPad = nil
 
-			if viewH <= 0 or (contentY + padY) <= viewH then
-				Container.CanvasSize = UDim2.new(0, 0, 0, 0)
-				Container.CanvasPosition = Vector2.zero
-			else
-				local totalH = contentY + padY + EXTRA_MARGIN_LIMIT
-				Container.CanvasSize = UDim2.new(0, 0, 0, totalH)
-			end
+local function countDirectElements()
+	local count = 0
+	for _, child in ipairs(Container:GetChildren()) do
+		if child:IsA("GuiObject") and child.Visible then
+			count += 1
 		end
+	end
+	return count
+end
+
+local function refreshCanvasSize()
+	if not Container or not Container.Parent then return end
+
+	local elementCount = countDirectElements()
+	local targetPad = (elementCount >= DENSE_ELEMENT_THRESHOLD)
+		and DENSE_BOTTOM_PADDING
+		or NORMAL_BOTTOM_PADDING
+
+	if TabPadding.PaddingBottom.Offset ~= targetPad then
+		TabPadding.PaddingBottom = UDim.new(0, targetPad)
+	end
+
+	local contentY = TabLayout.AbsoluteContentSize.Y
+	local padY = TabPadding.PaddingTop.Offset + targetPad
+	local viewH = Container.AbsoluteSize.Y
+
+	if viewH <= 0 or (contentY + padY) <= viewH then
+		Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+		Container.CanvasPosition = Vector2.zero
+	else
+		Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + EXTRA_MARGIN_LIMIT)
+	end
+
+	lastBottomPad = targetPad
+end
 
 		local function scheduleCanvasRefresh()
 			if refreshScheduled then return end
