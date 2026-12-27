@@ -159,7 +159,7 @@ local function attachTabApi(Window)
 			PaddingLeft = UDim.new(0, 10),
 			PaddingRight = UDim.new(0, 10),
 			PaddingTop = UDim.new(0, 10),
-			PaddingBottom = UDim.new(0, 50)
+			PaddingBottom = UDim.new(0, 300)
 		})
 
 		local TabLayout = Create("UIListLayout", {
