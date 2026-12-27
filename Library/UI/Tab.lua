@@ -159,7 +159,7 @@ local function attachTabApi(Window)
 			PaddingLeft = UDim.new(0, 10),
 			PaddingRight = UDim.new(0, 10),
 			PaddingTop = UDim.new(0, 10),
-			PaddingBottom = UDim.new(0, 10)
+			PaddingBottom = UDim.new(0, 50)
 		})
 
 		local TabLayout = Create("UIListLayout", {
@@ -210,7 +210,7 @@ local function attachTabApi(Window)
         Container.CanvasSize = UDim2.new(0, 0, 0, 0)
         Container.CanvasPosition = Vector2.zero
     else
-        Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + -20)
+        Container.CanvasSize = UDim2.new(0, 0, 0, contentY + padY + 20)
     end
 end
 
