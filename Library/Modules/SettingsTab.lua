@@ -14,6 +14,16 @@ local Config = ctx.Config or {}
 local Themes = ctx.Themes or {}
 local SaveJson = Config.SaveJson
 
+local function normalizeTabStyle(style)
+	if style == "Sidebar Icon" or style == "Dock Moblie" then
+		return "Sidebar Icon"
+	end
+	if style == "Sidebar Icon + Text" or style == "Dock PC + Text" then
+		return "Sidebar Icon + Text"
+	end
+	return "Sidebar Icon + Text"
+end
+
 local function attachSettingsApi(Window)
 	if type(Window) ~= "table" then return end
 
@@ -43,6 +53,12 @@ local function attachSettingsApi(Window)
 			return lp and lp:FindFirstChildOfClass("PlayerGui") or nil
 		end
 
+		local function getHubFrame()
+			local root = resolveUiRoot()
+			local hubFrame = root and root:FindFirstChild("Hub", true)
+			return (hubFrame and hubFrame:IsA("GuiObject")) and hubFrame or nil
+		end
+
 		local function saveHubConfig()
 			Library.Save = Library.Save or {}
 			if type(Config.SaveConfig) == "function" then
@@ -54,6 +70,24 @@ local function attachSettingsApi(Window)
 					writefile("Nutriex_Config.json", HttpService:JSONEncode(Library.Save))
 				end)
 			end
+		end
+
+		local function loadHubConfigFromDisk()
+			if not readfile or not isfile then return false end
+			local okExists, exists = pcall(isfile, "Nutriex_Config.json")
+			if not (okExists and exists) then return false end
+			local okRead, content = pcall(readfile, "Nutriex_Config.json")
+			if not (okRead and type(content) == "string") then return false end
+			local okDecode, decoded = pcall(function()
+				return HttpService:JSONDecode(content)
+			end)
+			if not (okDecode and type(decoded) == "table") then return false end
+
+			Library.Save = Library.Save or {}
+			for k, v in pairs(decoded) do
+				Library.Save[k] = v
+			end
+			return true
 		end
 
 		local ThemeDictionary = (type(Themes.Themes) == "table" and Themes.Themes) or Library.Themes or {}
@@ -73,7 +107,8 @@ local function attachSettingsApi(Window)
 		end
 
 		local AutoSaveEnabled = (saved.AutoSave ~= false)
-		local CurrentTabStyle = (saved.TabStyle == "Dock PC + Text") and "Dock PC + Text" or "Dock Moblie"
+		local CurrentTabStyle = normalizeTabStyle(saved.TabStyle)
+		local CurrentScale = math.clamp(tonumber(saved.ScaleValue) or 450, 350, 700)
 
 		local keybindConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
 			if gameProcessed then return end
@@ -83,6 +118,36 @@ local function attachSettingsApi(Window)
 				end
 			end
 		end)
+
+		local function applyCurrentSave()
+			local s = Library.Save or {}
+			if s.Theme and ThemeDictionary[s.Theme] and type(Library.SetTheme) == "function" then
+				Library:SetTheme(s.Theme)
+			end
+
+			CurrentTabStyle = normalizeTabStyle(s.TabStyle)
+			if type(selfWindow.SetTabStyle) == "function" then
+				selfWindow:SetTabStyle(CurrentTabStyle)
+			end
+
+			CurrentScale = math.clamp(tonumber(s.ScaleValue) or 450, 350, 700)
+			if type(selfWindow.SetScale) == "function" then
+				selfWindow:SetScale(CurrentScale)
+			elseif type(Library.SetScale) == "function" then
+				Library:SetScale(CurrentScale)
+			end
+
+			local hubFrame = getHubFrame()
+			if hubFrame then
+				hubFrame.BackgroundTransparency = (tonumber(s.Opacity) or 5) / 100
+			end
+
+			local root = resolveUiRoot()
+			local floatBtn = root and root:FindFirstChild("FloatingMinimizeBtn", true)
+			if floatBtn and floatBtn:IsA("GuiObject") then
+				floatBtn.Visible = (s.FloatingButton ~= false)
+			end
+		end
 
 		SettingsTab:AddSection("Appearance & Theme")
 
@@ -107,15 +172,37 @@ local function attachSettingsApi(Window)
 
 		SettingsTab:AddDropdown({
 			Name = "Tab Style",
-			Desc = "Switch between Dock Moblie (Mobile) and Dock PC + Text (PC)",
-			Options = { "Dock Moblie", "Dock PC + Text" },
+			Desc = "Switch between Sidebar Icon (icons only) and Sidebar Icon + Text",
+			Options = { "Sidebar Icon + Text", "Sidebar Icon" },
 			Default = CurrentTabStyle,
 			Flag = "Settings_TabStyle",
 			Callback = function(selectedStyle)
-				CurrentTabStyle = selectedStyle
-				Library.Save.TabStyle = selectedStyle
+				CurrentTabStyle = normalizeTabStyle(selectedStyle)
+				Library.Save.TabStyle = CurrentTabStyle
 				if type(selfWindow.SetTabStyle) == "function" then
-					selfWindow:SetTabStyle(selectedStyle)
+					selfWindow:SetTabStyle(CurrentTabStyle)
+				end
+				if AutoSaveEnabled then
+					saveHubConfig()
+				end
+			end
+		})
+
+		SettingsTab:AddSlider({
+			Name = "UI Scale Reference",
+			Desc = "Lower value = larger UI, higher value = smaller UI",
+			Min = 350,
+			Max = 700,
+			Increase = 10,
+			Default = CurrentScale,
+			Flag = "Settings_Scale",
+			Callback = function(val)
+				CurrentScale = math.clamp(tonumber(val) or 450, 350, 700)
+				Library.Save.ScaleValue = CurrentScale
+				if type(selfWindow.SetScale) == "function" then
+					selfWindow:SetScale(CurrentScale)
+				elseif type(Library.SetScale) == "function" then
+					Library:SetScale(CurrentScale)
 				end
 				if AutoSaveEnabled then
 					saveHubConfig()
@@ -133,9 +220,8 @@ local function attachSettingsApi(Window)
 			Flag = "Settings_Opacity",
 			Callback = function(val)
 				Library.Save.Opacity = val
-				local root = resolveUiRoot()
-				local hubFrame = root and root:FindFirstChild("Hub", true)
-				if hubFrame and hubFrame:IsA("GuiObject") then
+				local hubFrame = getHubFrame()
+				if hubFrame then
 					hubFrame.BackgroundTransparency = val / 100
 				end
 				if AutoSaveEnabled then
@@ -179,14 +265,43 @@ local function attachSettingsApi(Window)
 		})
 
 		SettingsTab:AddButton({
+			Name = "Compact / Expand Window",
+			Desc = "Collapses or expands the window to just the top bar",
+			Callback = function()
+				if type(selfWindow.MinimizeBtn) == "function" then
+					selfWindow:MinimizeBtn()
+				end
+			end
+		})
+
+		SettingsTab:AddButton({
 			Name = "Reset Window Position",
 			Desc = "Re-centers Nutriex Hub on the screen",
 			Callback = function()
-				local root = resolveUiRoot()
-				local hubFrame = root and root:FindFirstChild("Hub", true)
-				if hubFrame and hubFrame:IsA("GuiObject") then
+				local hubFrame = getHubFrame()
+				if hubFrame then
 					local size = hubFrame.Size
 					hubFrame.Position = UDim2.new(0.5, -size.X.Offset / 2, 0.5, -size.Y.Offset / 2)
+				end
+			end
+		})
+
+		SettingsTab:AddButton({
+			Name = "Reset Window Size",
+			Desc = "Restores the default size (480 x 290)",
+			Callback = function()
+				local hubFrame = getHubFrame()
+				if hubFrame then
+					hubFrame.Size = UDim2.fromOffset(480, 290)
+					local ctrl = hubFrame:FindFirstChild("Control Hub Size")
+					if ctrl and ctrl:IsA("GuiObject") then
+						ctrl.Position = UDim2.fromOffset(480, 290)
+					end
+					hubFrame.Position = UDim2.new(0.5, -240, 0.5, -145)
+					Library.Save.UISize = { 480, 290 }
+					if AutoSaveEnabled then
+						saveHubConfig()
+					end
 				end
 			end
 		})
@@ -221,46 +336,81 @@ local function attachSettingsApi(Window)
 		})
 
 		SettingsTab:AddButton({
+			Name = "Reload Saved Config",
+			Desc = "Loads Nutriex_Config.json and re-applies settings",
+			Callback = function()
+				if loadHubConfigFromDisk() then
+					applyCurrentSave()
+					selfWindow:Dialog({
+						Title = "Config Reloaded",
+						Text = "Saved settings were loaded from Nutriex_Config.json.",
+						Options = { { "OK" } }
+					})
+				else
+					selfWindow:Dialog({
+						Title = "Reload Failed",
+						Text = "No valid Nutriex_Config.json found to reload.",
+						Options = { { "OK" } }
+					})
+				end
+			end
+		})
+
+		SettingsTab:AddButton({
+			Name = "Copy Config (JSON)",
+			Desc = "Copies your current configuration to clipboard",
+			Callback = function()
+				if type(setclipboard) ~= "function" then
+					selfWindow:Dialog({
+						Title = "Unavailable",
+						Text = "Clipboard API (setclipboard) is not supported in this executor.",
+						Options = { { "OK" } }
+					})
+					return
+				end
+				local ok, encoded = pcall(function()
+					return HttpService:JSONEncode(Library.Save or {})
+				end)
+				if ok and type(encoded) == "string" then
+					pcall(setclipboard, encoded)
+					selfWindow:Dialog({
+						Title = "Copied",
+						Text = "Configuration JSON copied to clipboard.",
+						Options = { { "OK" } }
+					})
+				end
+			end
+		})
+
+		SettingsTab:AddButton({
 			Name = "Reset to Default",
-			Desc = "Restores Darker theme, default scale, and tab layout",
+			Desc = "Restores Darker theme, default scale, size, and sidebar layout",
 			Callback = function()
 				selfWindow:Dialog({
 					Title = "Reset Settings",
-					Text = "Do you want to restore default theme, scale, and tab style?",
+					Text = "Do you want to restore default theme, scale, size, and tab style?",
 					Options = {
 						{
 							"Confirm",
 							function()
 								Library.Save = {
-									UISize = { 441, 275 },
-									TabSize = 135,
+									UISize = { 480, 290 },
+									TabSize = 156,
 									Theme = "Darker",
-									TabStyle = "Dock Moblie",
+									TabStyle = "Sidebar Icon + Text",
 									ScaleValue = 450,
 									Opacity = 5,
 									FloatingButton = true,
 									Keybind = "RightControl",
 									AutoSave = true
 								}
-								if type(Library.SetTheme) == "function" then
-									Library:SetTheme("Darker")
-								end
-								if type(Library.SetScale) == "function" then
-									Library:SetScale(450)
-								end
-								if type(selfWindow.SetTabStyle) == "function" then
-									selfWindow:SetTabStyle("Dock Moblie")
-								end
+								applyCurrentSave()
 								saveHubConfig()
 
-								local root = resolveUiRoot()
-								local hubFrame = root and root:FindFirstChild("Hub", true)
-								if hubFrame and hubFrame:IsA("GuiObject") then
-									hubFrame.BackgroundTransparency = (Library.Save.Opacity or 5) / 100
-								end
-								local floatBtn = root and root:FindFirstChild("FloatingMinimizeBtn", true)
-								if floatBtn and floatBtn:IsA("GuiObject") then
-									floatBtn.Visible = (Library.Save.FloatingButton ~= false)
+								local hubFrame = getHubFrame()
+								if hubFrame then
+									hubFrame.Size = UDim2.fromOffset(480, 290)
+									hubFrame.Position = UDim2.new(0.5, -240, 0.5, -145)
 								end
 
 								if ToggleKeybindTab and type(ToggleKeybindTab.Set) == "function" then
@@ -270,7 +420,8 @@ local function attachSettingsApi(Window)
 								Library.Save.Keybind = "RightControl"
 
 								AutoSaveEnabled = true
-								CurrentTabStyle = "Dock Moblie"
+								CurrentTabStyle = "Sidebar Icon + Text"
+								CurrentScale = 450
 							end
 						},
 						{ "Cancel" }
@@ -301,8 +452,7 @@ local function attachSettingsApi(Window)
 									keybindConn:Disconnect()
 									keybindConn = nil
 								end
-								local root = resolveUiRoot()
-								local hubFrame = root and root:FindFirstChild("Hub", true)
+								local hubFrame = getHubFrame()
 								if hubFrame and hubFrame.Parent then
 									hubFrame.Parent:Destroy()
 								end
