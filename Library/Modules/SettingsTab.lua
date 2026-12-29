@@ -10,6 +10,39 @@ local Library = ctx.Library or {}
 ctx.Library = Library
 Library.Info = Library.Info or { Version = "3.0.0" }
 
+local DEFAULT_SAVE = {
+	UISize = { 541, 260 },
+	TabSize = 135,
+	Theme = "Darker",
+	TabStyle = "Dock Moblie",
+	ScaleValue = 380,
+	Opacity = 5,
+	FloatingButton = true,
+	Keybind = "RightControl",
+	AutoSave = true,
+}
+
+local function cloneDefaults()
+	return {
+		UISize = { DEFAULT_SAVE.UISize[1], DEFAULT_SAVE.UISize[2] },
+		TabSize = DEFAULT_SAVE.TabSize,
+		Theme = DEFAULT_SAVE.Theme,
+		TabStyle = DEFAULT_SAVE.TabStyle,
+		ScaleValue = DEFAULT_SAVE.ScaleValue,
+		Opacity = DEFAULT_SAVE.Opacity,
+		FloatingButton = DEFAULT_SAVE.FloatingButton,
+		Keybind = DEFAULT_SAVE.Keybind,
+		AutoSave = DEFAULT_SAVE.AutoSave,
+	}
+end
+
+Library.Save = Library.Save or cloneDefaults()
+for k, v in pairs(DEFAULT_SAVE) do
+	if Library.Save[k] == nil then
+		Library.Save[k] = (type(v) == "table") and { v[1], v[2] } or v
+	end
+end
+
 local Config = ctx.Config or {}
 local Themes = ctx.Themes or {}
 local SaveJson = Config.SaveJson
@@ -21,7 +54,7 @@ local function normalizeTabStyle(style)
 	if style == "Sidebar Icon + Text" or style == "Dock PC + Text" then
 		return "Sidebar Icon + Text"
 	end
-	return "Sidebar Icon + Text"
+	return "Sidebar Icon"
 end
 
 local function attachSettingsApi(Window)
@@ -37,8 +70,8 @@ local function attachSettingsApi(Window)
 
 		local function resolveUiRoot()
 			if type(Config.resolveUiRoot) == "function" then
-				local root = Config.resolveUiRoot()
-				if root then return root end
+				local ok, root = pcall(Config.resolveUiRoot)
+				if ok and root then return root end
 			end
 			if typeof(gethui) == "function" then
 				local ok, hui = pcall(gethui)
@@ -60,11 +93,11 @@ local function attachSettingsApi(Window)
 		end
 
 		local function saveHubConfig()
-			Library.Save = Library.Save or {}
+			Library.Save = Library.Save or cloneDefaults()
 			if type(Config.SaveConfig) == "function" then
-				Config.SaveConfig(Library.Save)
+				pcall(Config.SaveConfig, Library.Save)
 			elseif type(SaveJson) == "function" then
-				SaveJson("Nutriex_Config.json", Library.Save)
+				pcall(SaveJson, "Nutriex_Config.json", Library.Save)
 			elseif type(writefile) == "function" then
 				pcall(function()
 					writefile("Nutriex_Config.json", HttpService:JSONEncode(Library.Save))
@@ -73,19 +106,23 @@ local function attachSettingsApi(Window)
 		end
 
 		local function loadHubConfigFromDisk()
-			if not readfile or not isfile then return false end
+			if type(readfile) ~= "function" or type(isfile) ~= "function" then return false end
 			local okExists, exists = pcall(isfile, "Nutriex_Config.json")
 			if not (okExists and exists) then return false end
+
 			local okRead, content = pcall(readfile, "Nutriex_Config.json")
 			if not (okRead and type(content) == "string") then return false end
+
 			local okDecode, decoded = pcall(function()
 				return HttpService:JSONDecode(content)
 			end)
 			if not (okDecode and type(decoded) == "table") then return false end
 
-			Library.Save = Library.Save or {}
+			Library.Save = Library.Save or cloneDefaults()
 			for k, v in pairs(decoded) do
-				Library.Save[k] = v
+				if DEFAULT_SAVE[k] ~= nil then
+					Library.Save[k] = v
+				end
 			end
 			return true
 		end
@@ -97,7 +134,7 @@ local function attachSettingsApi(Window)
 		end
 		table.sort(ThemeNames)
 
-		local saved = Library.Save or {}
+		local saved = Library.Save
 		local ToggleKeybind = Enum.KeyCode.RightControl
 		if type(saved.Keybind) == "string" then
 			local ok, keyEnum = pcall(function() return Enum.KeyCode[saved.Keybind] end)
@@ -108,44 +145,74 @@ local function attachSettingsApi(Window)
 
 		local AutoSaveEnabled = (saved.AutoSave ~= false)
 		local CurrentTabStyle = normalizeTabStyle(saved.TabStyle)
-		local CurrentScale = math.clamp(tonumber(saved.ScaleValue) or 450, 350, 700)
+		local CurrentScale = math.clamp(tonumber(saved.ScaleValue) or DEFAULT_SAVE.ScaleValue, 350, 700)
+
+		local function autoSaveIfEnabled()
+			if AutoSaveEnabled then
+				saveHubConfig()
+			end
+		end
 
 		local keybindConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
 			if gameProcessed then return end
-			if ToggleKeybind ~= Enum.KeyCode.Unknown and input.KeyCode == ToggleKeybind then
+			if ToggleKeybind and ToggleKeybind ~= Enum.KeyCode.Unknown and input.KeyCode == ToggleKeybind then
 				if type(selfWindow.Minimize) == "function" then
-					selfWindow:Minimize()
+					pcall(function() selfWindow:Minimize() end)
 				end
 			end
 		end)
 
+		local function applyHubSizeFromSave(hubFrame)
+			local uis = Library.Save.UISize
+			local w = (type(uis) == "table" and tonumber(uis[1])) or DEFAULT_SAVE.UISize[1]
+			local h = (type(uis) == "table" and tonumber(uis[2])) or DEFAULT_SAVE.UISize[2]
+			hubFrame.Size = UDim2.fromOffset(w, h)
+			hubFrame.Position = UDim2.new(0.5, -w / 2, 0.5, -h / 2)
+
+			local ctrl = hubFrame:FindFirstChild("Control Hub Size")
+			if ctrl and ctrl:IsA("GuiObject") then
+				ctrl.Position = UDim2.fromOffset(w, h)
+			end
+		end
+
 		local function applyCurrentSave()
-			local s = Library.Save or {}
+			local s = Library.Save or cloneDefaults()
+			AutoSaveEnabled = (s.AutoSave ~= false)
+
 			if s.Theme and ThemeDictionary[s.Theme] and type(Library.SetTheme) == "function" then
-				Library:SetTheme(s.Theme)
+				pcall(function() Library:SetTheme(s.Theme) end)
 			end
 
 			CurrentTabStyle = normalizeTabStyle(s.TabStyle)
 			if type(selfWindow.SetTabStyle) == "function" then
-				selfWindow:SetTabStyle(CurrentTabStyle)
+				pcall(function() selfWindow:SetTabStyle(CurrentTabStyle) end)
 			end
 
-			CurrentScale = math.clamp(tonumber(s.ScaleValue) or 380, 350, 700)
+			CurrentScale = math.clamp(tonumber(s.ScaleValue) or DEFAULT_SAVE.ScaleValue, 350, 700)
 			if type(selfWindow.SetScale) == "function" then
-				selfWindow:SetScale(CurrentScale)
+				pcall(function() selfWindow:SetScale(CurrentScale) end)
 			elseif type(Library.SetScale) == "function" then
-				Library:SetScale(CurrentScale)
+				pcall(function() Library:SetScale(CurrentScale) end)
 			end
 
 			local hubFrame = getHubFrame()
 			if hubFrame then
-				hubFrame.BackgroundTransparency = (tonumber(s.Opacity) or 5) / 100
+				local op = math.clamp(tonumber(s.Opacity) or DEFAULT_SAVE.Opacity, 0, 100)
+				hubFrame.BackgroundTransparency = op / 100
+				applyHubSizeFromSave(hubFrame)
 			end
 
 			local root = resolveUiRoot()
 			local floatBtn = root and root:FindFirstChild("FloatingMinimizeBtn", true)
 			if floatBtn and floatBtn:IsA("GuiObject") then
 				floatBtn.Visible = (s.FloatingButton ~= false)
+			end
+
+			if type(s.Keybind) == "string" then
+				local ok, keyEnum = pcall(function() return Enum.KeyCode[s.Keybind] end)
+				if ok and keyEnum then
+					ToggleKeybind = keyEnum
+				end
 			end
 		end
 
@@ -155,17 +222,15 @@ local function attachSettingsApi(Window)
 			Name = "Hub Theme",
 			Desc = "Changes the entire interface color palette in real time",
 			Options = ThemeNames,
-			Default = saved.Theme or "Darker",
+			Default = saved.Theme or DEFAULT_SAVE.Theme,
 			Flag = "Settings_Theme",
 			Callback = function(selectedTheme)
 				if type(selectedTheme) == "string" and ThemeDictionary[selectedTheme] then
 					Library.Save.Theme = selectedTheme
 					if type(Library.SetTheme) == "function" then
-						Library:SetTheme(selectedTheme)
+						pcall(function() Library:SetTheme(selectedTheme) end)
 					end
-					if AutoSaveEnabled then
-						saveHubConfig()
-					end
+					autoSaveIfEnabled()
 				end
 			end
 		})
@@ -180,11 +245,9 @@ local function attachSettingsApi(Window)
 				CurrentTabStyle = normalizeTabStyle(selectedStyle)
 				Library.Save.TabStyle = CurrentTabStyle
 				if type(selfWindow.SetTabStyle) == "function" then
-					selfWindow:SetTabStyle(CurrentTabStyle)
+					pcall(function() selfWindow:SetTabStyle(CurrentTabStyle) end)
 				end
-				if AutoSaveEnabled then
-					saveHubConfig()
-				end
+				autoSaveIfEnabled()
 			end
 		})
 
@@ -197,16 +260,14 @@ local function attachSettingsApi(Window)
 			Default = CurrentScale,
 			Flag = "Settings_Scale",
 			Callback = function(val)
-				CurrentScale = math.clamp(tonumber(val) or 380, 350, 700)
+				CurrentScale = math.clamp(tonumber(val) or DEFAULT_SAVE.ScaleValue, 350, 700)
 				Library.Save.ScaleValue = CurrentScale
 				if type(selfWindow.SetScale) == "function" then
-					selfWindow:SetScale(CurrentScale)
+					pcall(function() selfWindow:SetScale(CurrentScale) end)
 				elseif type(Library.SetScale) == "function" then
-					Library:SetScale(CurrentScale)
+					pcall(function() Library:SetScale(CurrentScale) end)
 				end
-				if AutoSaveEnabled then
-					saveHubConfig()
-				end
+				autoSaveIfEnabled()
 			end
 		})
 
@@ -216,17 +277,16 @@ local function attachSettingsApi(Window)
 			Min = 0,
 			Max = 50,
 			Increase = 1,
-			Default = saved.Opacity or 5,
+			Default = tonumber(saved.Opacity) or DEFAULT_SAVE.Opacity,
 			Flag = "Settings_Opacity",
 			Callback = function(val)
-				Library.Save.Opacity = val
+				local num = math.clamp(tonumber(val) or DEFAULT_SAVE.Opacity, 0, 50)
+				Library.Save.Opacity = num
 				local hubFrame = getHubFrame()
 				if hubFrame then
-					hubFrame.BackgroundTransparency = val / 100
+					hubFrame.BackgroundTransparency = num / 100
 				end
-				if AutoSaveEnabled then
-					saveHubConfig()
-				end
+				autoSaveIfEnabled()
 			end
 		})
 
@@ -238,15 +298,14 @@ local function attachSettingsApi(Window)
 			Default = (saved.FloatingButton ~= false),
 			Flag = "Settings_FloatingBtn",
 			Callback = function(state)
-				Library.Save.FloatingButton = state
+				local boolState = (state == true)
+				Library.Save.FloatingButton = boolState
 				local root = resolveUiRoot()
 				local floatBtn = root and root:FindFirstChild("FloatingMinimizeBtn", true)
 				if floatBtn and floatBtn:IsA("GuiObject") then
-					floatBtn.Visible = state
+					floatBtn.Visible = boolState
 				end
-				if AutoSaveEnabled then
-					saveHubConfig()
-				end
+				autoSaveIfEnabled()
 			end
 		})
 
@@ -256,11 +315,14 @@ local function attachSettingsApi(Window)
 			Default = ToggleKeybind,
 			Flag = "Settings_Keybind",
 			Callback = function(keyEnum)
-				ToggleKeybind = keyEnum
-				Library.Save.Keybind = keyEnum.Name
-				if AutoSaveEnabled then
-					saveHubConfig()
+				if typeof(keyEnum) == "EnumItem" then
+					ToggleKeybind = keyEnum
+					Library.Save.Keybind = keyEnum.Name
+				else
+					ToggleKeybind = Enum.KeyCode.Unknown
+					Library.Save.Keybind = "Unknown"
 				end
+				autoSaveIfEnabled()
 			end
 		})
 
@@ -269,7 +331,7 @@ local function attachSettingsApi(Window)
 			Desc = "Collapses or expands the window to just the top bar",
 			Callback = function()
 				if type(selfWindow.MinimizeBtn) == "function" then
-					selfWindow:MinimizeBtn()
+					pcall(function() selfWindow:MinimizeBtn() end)
 				end
 			end
 		})
@@ -288,21 +350,14 @@ local function attachSettingsApi(Window)
 
 		SettingsTab:AddButton({
 			Name = "Reset Window Size",
-			Desc = "Restores the default size (480 x 290)",
+			Desc = "Restores the default size (541 x 260)",
 			Callback = function()
+				Library.Save.UISize = { DEFAULT_SAVE.UISize[1], DEFAULT_SAVE.UISize[2] }
 				local hubFrame = getHubFrame()
 				if hubFrame then
-					hubFrame.Size = UDim2.fromOffset(480, 290)
-					local ctrl = hubFrame:FindFirstChild("Control Hub Size")
-					if ctrl and ctrl:IsA("GuiObject") then
-						ctrl.Position = UDim2.fromOffset(480, 290)
-					end
-					hubFrame.Position = UDim2.new(0.5, -240, 0.5, -145)
-					Library.Save.UISize = { 541,260 }
-					if AutoSaveEnabled then
-						saveHubConfig()
-					end
+					applyHubSizeFromSave(hubFrame)
 				end
+				autoSaveIfEnabled()
 			end
 		})
 
@@ -314,8 +369,8 @@ local function attachSettingsApi(Window)
 			Default = AutoSaveEnabled,
 			Flag = "Settings_AutoSave",
 			Callback = function(state)
-				AutoSaveEnabled = state
-				Library.Save.AutoSave = state
+				AutoSaveEnabled = (state == true)
+				Library.Save.AutoSave = AutoSaveEnabled
 				saveHubConfig()
 			end
 		})
@@ -328,9 +383,7 @@ local function attachSettingsApi(Window)
 				selfWindow:Dialog({
 					Title = "Config Saved",
 					Text = "All Nutriex Hub preferences have been saved successfully.",
-					Options = {
-						{ "OK" }
-					}
+					Options = { { "OK" } }
 				})
 			end
 		})
@@ -393,35 +446,14 @@ local function attachSettingsApi(Window)
 						{
 							"Confirm",
 							function()
-								Library.Save = {
-									UISize = { 541,260 },
-									TabSize = 156,
-									Theme = "Darker",
-									TabStyle = "Sidebar Icon + Text",
-									ScaleValue = 380,
-									Opacity = 5,
-									FloatingButton = true,
-									Keybind = "RightControl",
-									AutoSave = true
-								}
+								Library.Save = cloneDefaults()
 								applyCurrentSave()
 								saveHubConfig()
 
-								local hubFrame = getHubFrame()
-								if hubFrame then
-									hubFrame.Size = UDim2.fromOffset(480, 290)
-									hubFrame.Position = UDim2.new(0.5, -240, 0.5, -145)
-								end
-
 								if ToggleKeybindTab and type(ToggleKeybindTab.Set) == "function" then
-									ToggleKeybindTab:Set(Enum.KeyCode.RightControl, true)
+									pcall(function() ToggleKeybindTab:Set(Enum.KeyCode.RightControl, true) end)
 								end
 								ToggleKeybind = Enum.KeyCode.RightControl
-								Library.Save.Keybind = "RightControl"
-
-								AutoSaveEnabled = true
-								CurrentTabStyle = "Sidebar Icon + Text"
-								CurrentScale = 380
 							end
 						},
 						{ "Cancel" }
