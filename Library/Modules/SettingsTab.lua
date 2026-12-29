@@ -130,7 +130,7 @@ local function attachSettingsApi(Window)
 				selfWindow:SetTabStyle(CurrentTabStyle)
 			end
 
-			CurrentScale = math.clamp(tonumber(s.ScaleValue) or 450, 350, 700)
+			CurrentScale = math.clamp(tonumber(s.ScaleValue) or 380, 350, 700)
 			if type(selfWindow.SetScale) == "function" then
 				selfWindow:SetScale(CurrentScale)
 			elseif type(Library.SetScale) == "function" then
@@ -191,13 +191,13 @@ local function attachSettingsApi(Window)
 		SettingsTab:AddSlider({
 			Name = "UI Scale Reference",
 			Desc = "Lower value = larger UI, higher value = smaller UI",
-			Min = 350,
+			Min = 380,
 			Max = 700,
 			Increase = 10,
 			Default = CurrentScale,
 			Flag = "Settings_Scale",
 			Callback = function(val)
-				CurrentScale = math.clamp(tonumber(val) or 450, 350, 700)
+				CurrentScale = math.clamp(tonumber(val) or 380, 350, 700)
 				Library.Save.ScaleValue = CurrentScale
 				if type(selfWindow.SetScale) == "function" then
 					selfWindow:SetScale(CurrentScale)
@@ -298,7 +298,7 @@ local function attachSettingsApi(Window)
 						ctrl.Position = UDim2.fromOffset(480, 290)
 					end
 					hubFrame.Position = UDim2.new(0.5, -240, 0.5, -145)
-					Library.Save.UISize = { 480, 290 }
+					Library.Save.UISize = { 541,260 }
 					if AutoSaveEnabled then
 						saveHubConfig()
 					end
@@ -394,11 +394,11 @@ local function attachSettingsApi(Window)
 							"Confirm",
 							function()
 								Library.Save = {
-									UISize = { 480, 290 },
+									UISize = { 541,260 },
 									TabSize = 156,
 									Theme = "Darker",
 									TabStyle = "Sidebar Icon + Text",
-									ScaleValue = 450,
+									ScaleValue = 380,
 									Opacity = 5,
 									FloatingButton = true,
 									Keybind = "RightControl",
@@ -421,7 +421,7 @@ local function attachSettingsApi(Window)
 
 								AutoSaveEnabled = true
 								CurrentTabStyle = "Sidebar Icon + Text"
-								CurrentScale = 450
+								CurrentScale = 380
 							end
 						},
 						{ "Cancel" }
