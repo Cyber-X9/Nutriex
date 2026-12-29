@@ -10,7 +10,7 @@ local Library = ctx.Library or {}
 ctx.Library = Library
 
 Library.Save = Library.Save or {
-	UISize = { 544,255 },
+	UISize = { 541,260 },
 	TabSize = 135,
 	Theme = "Darker",
 	TabStyle = "Dock Moblie",
