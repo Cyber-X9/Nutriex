@@ -10,7 +10,7 @@ Official launch scheduled for **January 5, 2027, at 14:20 BRT** (following the t
 
 * `Nutriex/Loader/` — core initialization (`Main.lua`), security layer (`Nutriex Security`), and configuration
 * `Nutriex/Library/` — UI library under development on the `Interface` branch (`Core/`, `Modules/`, `UI/`, and `init.lua`)
-* `Nutriex/Modules/` — feature modules (including `ProtectionTab` and safe spot markers)
+* `Nutriex/Modules/` — feature modules (including `Settings.lua`)
 
 ## Loading Flow (Template)
 
