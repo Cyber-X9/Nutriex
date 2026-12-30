@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".assets/C%C3%B3pia%20de%20Nutriex%20Hub_20261230_124010_0000.png" alt="Nutriex Hub — Launch date: January 5, 2027" width="100%" />
+  <img src="https://raw.githubusercontent.com/Cyber-X9/Nutriex/refs/heads/main/assets/C%C3%B3pia%20de%20Nutriex%20Hub_20261230_124010_0000.png" alt="Nutriex Hub — Launch date: January 5, 2027" width="100%" />
 </p>
 
 # Nutriex Hub
