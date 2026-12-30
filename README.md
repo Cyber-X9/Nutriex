@@ -25,3 +25,77 @@ Official launch scheduled for **January 5, 2027, at 14:20 BRT** (following the t
 | Holiday break | Dec 31, 2026 – Jan 1, 2027 | No code changes |
 | QA & fixes | Jan 2, 2027 – Jan 4, 2027 | Executor testing, anti-tamper checks, and build freeze |
 | Launch | Jan 5, 2027 (14:20 BRT) | Release on ScriptBlox and RScripts |
+
+### 🔥 Launch Highlights (Brookhaven RP)
+
+* **Target & Combat**
+  * **Kill Player / Fling Loop:** selectable methods (`Ball`, `Couch`, `TowTruck`, `Bus`) with closest-player auto-select and camera lock (`View Player`).
+  * **Fling Canoe & Fling All:** dedicated single-target or server-wide actions, plus `Glitch Target`.
+  * **Click Kill Tools:** touch tools (`Fling [Tool]`, `Fling Ball [Tool]`, `Kill [Tool]`) to hit targets directly in the map.
+* **Audio & Chaos**
+  * **Audio All & Loop:** broad catalog of sound effects/memes with bulk playback.
+  * **Saved Audio (`Nutriex_Audios.json`):** save, load, and remove custom IDs.
+  * **Audio House / House All:** audio triggers focused on plots and houses across the map.
+* **Vehicles & House**
+  * **Car RGB & Modifiers:** quick top-speed/turbo tuning and RGB color cycling.
+  * **House RGB & Props:** house/sign color cycling, house ban removal, prop locking, and garage looping.
+  * **Name & Bio RGB:** color rotation for RP name, bio, bike, and radio with speed control.
+* **Protection & Utilities**
+  * **Anti-Fling Suite:** protection for vehicles, canoes, jets, helicopters, balls, doors (throttled), and blocks (`Anti Fling Block`), with backup restoration.
+  * **Anti Sit & Anti-Lag Tools:** forced-seat blocking and deduplication of stacked tools from other players.
+  * **Quick Teleports:** direct shortcuts to 22 map locations and instant `Rejoin`.
+
+### 🔪 Launch Highlights (Murder Mystery 2)
+
+* **Visuals & ESP**
+  * ESP for **Murderer, Sheriff, Innocent, GunDrop, Coins, and Traps** (`Highlight`, `Box 2D`, `Nametag` with distance, and optimized `Tracers`).
+  * Customizable colors, coin distance limits, and tracer refresh presets.
+* **Target & Combat**
+  * Fast detection for **Murderer** and **Sheriff**, `View Player`, `Goto Player`, and **SkidFling** (target, roles, and all).
+  * **Sheriff** tools (`Auto Shoot`, draggable floating button, prediction lead, and `Auto Get Gun Drop`).
+  * **Combat** actions (`Kill All`, `Auto-kill all`, `Kill Nearest`, `Hitbox Expander` + Kill Aura — subject to server validation).
+* **Smart Autofarm**
+  * Coin collection with noclip, Murderer avoidance (`Danger Radius`), `GunDrop` priority, and route visuals.
+* **Security & Movement**
+  * `Anti-Fling` (with speed cap), `Anti-Void`, `Anti-AFK`, `Safe Spot` with marker, `Fly`, `Noclip`, `Infinite Jump`, and `Speed`/`Jump` loops.
+
+### ✨ Launch Highlights (Forsaken)
+
+* **Informations & Utilities**
+  * Built-in Discord invite, hub/security/library version readouts, credits, and quick **Rejoin** in the current instance.
+* **Stamina**
+  * **Infinite Stamina**, max lock, individual overrides for *Max Stamina*, *Gain*, *Loss*, and *Sprint Speed*, plus auto re-apply on respawn and original value restoration.
+* **Security**
+  * **Anti-Kick** (client-side via `__namecall`), **Anti 1x1x1x1 Popups**, **Anti Stun**, **Anti Slow**, **Anti Blindness**, **Anti Subspace**, and **Anti Hidden Stats** (with privacy restoration).
+* **Visuals & ESP**
+  * ESP for **Killers, Survivors, Generators, Tools/Items, Gears/Cogs, and Traps** with *Highlight/Chams*, *Box 2D*, *Nametags* (HP + distance), *Lines* (*Drawing*/*GUI* with pooling and configurable refresh), and **Killer Proximity Alert**.
+  * Customizable colors, tracer origin presets, distance limits, and culling for steady FPS.
+* **Puzzles (Smart Solver)**
+  * Hooks and auto-solving for **Flow**, **Connect**, **Lock**, and **Gear**, featuring *Smart*, *Safe*, and *Fast* modes, auto-submit, hook retry, and tolerance/budget sliders.
+* **Aimbot**
+  * Smooth aim with *Smart Distance* (by role), *Team Check*, *Wall Check*, *Low HP Focus* (with weight and HP threshold), body-part or random selection, and *FOV*.
+* **Hitbox & Reach**
+  * Contextual step on attack abilities, *Team Check*, *Wall Check*, *Face Target*, velocity reset, and fine-tuned reach/stand-off.
+* **Map**
+  * Active map detection (`Ingame` / `Lobby`), teleports to **Lobby**, **nearest generator**, or scanned targets, **Fullbright**, **Disable Fog**, lighting restoration, and local visual cleanup.
+
+### ✨ Launch Highlights (Doors)
+
+* **Informations**
+  * Built-in Discord invite with dynamic player avatar, hub/security/library versions, credits, and quick **Rejoin** in the current instance.
+  * Minimize button tuned for mobile users.
+* **Entities (Alerts, ESP & Anti-Hazards)**
+  * **Configurable alerts** with multi-select (including **All**), sound presets, volume control, and a test button.
+  * **Entity ESP** (*Highlight*, *Box 2D*, distance, and *Tracers*) for *Rush*, *Ambush*, *A-60*, *A-120*, *Blitz*, *Dread*, *Drone*, *Eyes*, *Lookman*, *Figure*, *Grumble*, and *Giggle*.
+  * **Protections & Anti-Hazards:** *Anti-Eyes*, *Anti-Lookman*, *Anti-Screech* (hook), *Anti-A90* (hook), *Anti-Giggle*, *Anti-Snare*, *Anti-Seek Arms*, *Anti-Chandelier*, *Anti-Gloombat*, *No Haste Effect*, and *No Shade*.
+* **Doors & Loot**
+  * Dedicated ESP for **Doors** (hiding already opened doors), **Keys**, **Items** (broad pickup list, fuses, books, breaker pole, levers), and **Coins / Gold** (with value when available).
+  * Independent visual overlays (**ESP Box** and **ESP Lines**) with *Drawing/GUI* fallback.
+* **Visuals & Move**
+  * **Lighting & camera:** *Fullbright* with customizable *Ambience* color, *No Fog*, *Rush Pathfind Nodes* visibility, *Custom FOV*, *No Camera Shake*, *No Look Bob*, and *No Hiding Vignette*.
+  * **Effect & cutscene removal:** *No Timothy Jumpscare*, *No Glitch Effect*, *No Void Effect*, *No Seek Tease Effect*, and *No Revive Cutscene*.
+  * **Movement:** *Custom WalkSpeed* (with climb/speed boosts), *Always Jump*, *No Acceleration*, and *Speed Bypass (Collision)*.
+* **Auto**
+  * **Auto-Interact** with range multiplier, per-prompt cooldown, and filters (*Use Lockpick* on doors/other, *Ignore Light Sources*, *Ignore Evil Candy*).
+  * **Route & puzzle automations:** *Auto-Solve Padlock (Room 50)* via clue/icon reading, *Auto-Solve Anchors (The Nest)* with offset calculation, *Auto-Push Minecarts*, and *Auto-Eat Safe Candy*.
+    
