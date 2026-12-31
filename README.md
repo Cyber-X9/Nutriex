@@ -26,24 +26,36 @@ Official launch scheduled for **January 5, 2027, at 14:20 BRT** (following the t
 | QA & fixes | Jan 2, 2027 – Jan 4, 2027 | Executor testing, anti-tamper checks, and build freeze |
 | Launch | Jan 5, 2027 (14:20 BRT) | Release on ScriptBlox and RScripts |
 
-### 🔥 Launch Highlights (Brookhaven RP)
+# 🔥 Launch Highlights (v1.0)
 
-* **Target & Combat**
-  * **Kill Player / Fling Loop:** selectable methods (`Ball`, `Couch`, `TowTruck`, `Bus`) with closest-player auto-select and camera lock (`View Player`).
-  * **Fling Canoe & Fling All:** dedicated single-target or server-wide actions, plus `Glitch Target`.
-  * **Click Kill Tools:** touch tools (`Fling [Tool]`, `Fling Ball [Tool]`, `Kill [Tool]`) to hit targets directly in the map.
-* **Audio & Chaos**
-  * **Audio All & Loop:** broad catalog of sound effects/memes with bulk playback.
-  * **Saved Audio (`Nutriex_Audios.json`):** save, load, and remove custom IDs.
-  * **Audio House / House All:** audio triggers focused on plots and houses across the map.
-* **Vehicles & House**
-  * **Car RGB & Modifiers:** quick top-speed/turbo tuning and RGB color cycling.
-  * **House RGB & Props:** house/sign color cycling, house ban removal, prop locking, and garage looping.
-  * **Name & Bio RGB:** color rotation for RP name, bio, bike, and radio with speed control.
-* **Protection & Utilities**
-  * **Anti-Fling Suite:** protection for vehicles, canoes, jets, helicopters, balls, doors (throttled), and blocks (`Anti Fling Block`), with backup restoration.
-  * **Anti Sit & Anti-Lag Tools:** forced-seat blocking and deduplication of stacked tools from other players.
-  * **Quick Teleports:** direct shortcuts to 22 map locations and instant `Rejoin`.
+**Brookhaven RP**
+After weeks of development and polish, **Nutriex Hub v1.0** is officially ready for launch! Built with a clean, mobile-friendly interface, WindUI notifications, and full anti-fling protection.
+
+---
+
+### 🎯 Target & Combat
+* **Smart Targeting:** Auto-select nearest player, lock camera (`View Player`), and instant `Goto Player`.
+* **Multiple Methods:** `Couch`, `Ball`, `TowTruck`, and `Bus` kill/fling modes + `Fling Player Loop`.
+* **Specials & Tools:** `Fling Canoe`, `Glitch Target`, `Fling All` (Ball & Canoe), and 3 mobile-friendly *Click Kill Tools*.
+
+### 🔊 Audio System
+* **100+ Built-in Presets:** Memes, jumpscares, and SFX ready for `Audio All` or `Loop Audio All`.
+* **Custom Save/Load:** Save your own Roblox Audio IDs locally (`Nutriex_Audios.json`) and send them to any **Player** or **House**.
+
+### 🛡️ Protection & Security
+* **Full Anti-Fling Suite:** Protects against Vehicles, Canoes, Airport Jets, Helicopters, and Soccer Balls — automatically restoring objects when toggled off.
+* **Extra Defense:** `Anti Sit`, `Anti-Lag Tools` (auto-deduplication), `Anti Fling Doors`, and `Anti Fling Block`.
+
+### 🎨 Visuals, Animations & RP
+* **15 Animation Packs:** Including the full special **Adidas** pack, Ninja, Levitation, Zombie, Vampire, and more.
+* **RGB Everywhere:** `House RGB`, `House Text RGB`, `Car RGB`, `Name + Bio RGB`, `Bicycle RGB`, and `Radio RGB` with adjustable speed.
+* **House & Vehicle Control:** Remove all house bans, clear/block props, loop garage door, spam lights/horn, and modify `MaxSpeed` & `Turbo`.
+
+### ⚡ Extras & Mobility
+* **22 Teleports:** Instant access to Secret Place, Agency Base, Criminal Area, Isolated Island, Main Bank, Climb Mountain, and more.
+* **Child Control:** Spawn, send, return, and spectate `FollowCharacter` on any player.
+* **Lag Server:** Configurable Bomb loop (`10–9000` tools/sec).
+* **Mobile Ready:** Floating minimize button + built-in `Rejoin` and `Settings` tab.
 
 ### 🔪 Launch Highlights (Murder Mystery 2)
 
