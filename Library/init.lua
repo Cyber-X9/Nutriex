@@ -1,6 +1,7 @@
-local DEFAULT_REPO_BASE = "https://raw.githubusercontent.com/Cyber-X9/Nutriex/refs/heads/Main/Library"
+local DEFAULT_REPO_BASE = "https://raw.githubusercontent.com/Cyber-X9/Nutriex/refs/heads/interface/Library"
 local CACHE_KEY = "__NUTRIEX_LIBRARY_CACHE__"
 local RAW_CACHE_KEY = "__NUTRIEX_RAW_CACHE__"
+local CHUNK_CACHE_KEY = "__NUTRIEX_CHUNK_CACHE__"
 local FORCE_RELOAD_KEY = "__NUTRIEX_FORCE_RELOAD__"
 
 local env = (typeof(getgenv) == "function" and getgenv()) or _G
@@ -31,6 +32,7 @@ local forceReload = (env[FORCE_RELOAD_KEY] == true)
 if forceReload then
 	env[FORCE_RELOAD_KEY] = nil
 	env[CACHE_KEY] = nil
+	env[CHUNK_CACHE_KEY] = nil
 end
 
 if not forceReload and env[CACHE_KEY] and env[CACHE_KEY].Loaded and type(env[CACHE_KEY].Library) == "table" then
@@ -53,9 +55,25 @@ local ctx = {
 	Errors = {},
 	Timings = {},
 	RawCacheTtl = tonumber(env.__NUTRIEX_RAW_TTL__) or 120,
+	MaxConcurrentFetches = tonumber(env.__NUTRIEX_MAX_FETCH__) or 6,
 }
 
 env[RAW_CACHE_KEY] = env[RAW_CACHE_KEY] or {}
+env[CHUNK_CACHE_KEY] = env[CHUNK_CACHE_KEY] or {}
+
+local COMPONENT_NAMES = {
+	"input",
+	"Slider",
+	"Section",
+	"Paragraph",
+	"Button",
+	"Toggle",
+	"Dropdown",
+	"Colorpicker",
+	"ProgressBar",
+	"Keybind",
+	"DiscordInvite",
+}
 
 local function spyError(stage, path, errMsg)
 	local formatted = string.format(
@@ -72,7 +90,7 @@ end
 local function requestRaw(url)
 	local headers = {
 		["Cache-Control"] = "no-cache",
-		["User-Agent"] = "Nutriex-SmartInit/1.0",
+		["User-Agent"] = "Nutriex-SmartInit/1.1",
 	}
 
 	if type(game.HttpGet) == "function" then
@@ -107,8 +125,8 @@ local function requestRaw(url)
 end
 
 local function httpFetchWithRetry(url, retries, baseDelay)
-	retries = retries or 2
-	baseDelay = baseDelay or 0.25
+	retries = retries or 1
+	baseDelay = baseDelay or 0.15
 	local lastErr = nil
 
 	for attempt = 0, retries do
@@ -117,6 +135,9 @@ local function httpFetchWithRetry(url, retries, baseDelay)
 			return data
 		end
 		lastErr = data
+		if tostring(lastErr):find("404", 1, true) then
+			break
+		end
 		if attempt < retries then
 			task.wait(baseDelay * (attempt + 1))
 		end
@@ -171,44 +192,134 @@ local function normalizeModulePath(path)
 	return clean
 end
 
-local function fetchModule(entry, skipRun)
-	local relativePath = type(entry) == "table" and entry.path or entry
-	local optional = type(entry) == "table" and entry.optional == true
-	local cleanPath = normalizeModulePath(relativePath)
+local inflightFetches = {}
+
+local function fetchRawModule(cleanPath, optional)
 	local cacheKey = REPO_BASE .. "::" .. cleanPath
+	local cached = getCachedRaw(cacheKey)
+	if cached then
+		return cached, 0
+	end
+
+	if inflightFetches[cacheKey] then
+		local waiter = inflightFetches[cacheKey]
+		while waiter.done == false do
+			task.wait()
+		end
+		return waiter.raw, waiter.elapsed
+	end
+
+	local state = { done = false, raw = nil, err = nil, elapsed = 0 }
+	inflightFetches[cacheKey] = state
 
 	local t0 = os.clock()
-	local raw = getCachedRaw(cacheKey)
+	local urls = buildCandidateUrls(cleanPath)
+	local fetchErr = nil
+	local raw = nil
+
+	for _, url in ipairs(urls) do
+		local okFetch, res = pcall(httpFetchWithRetry, url, 1, 0.15)
+		if okFetch and type(res) == "string" and #res > 0 then
+			raw = res
+			setCachedRaw(cacheKey, raw)
+			break
+		end
+		fetchErr = res
+	end
+
+	state.elapsed = os.clock() - t0
+	state.raw = raw
+	state.err = fetchErr
+	state.done = true
+	inflightFetches[cacheKey] = nil
 
 	if not raw then
-		local urls = buildCandidateUrls(cleanPath)
-		local fetchErr = nil
+		local msg = spyError("Fetch", cleanPath, fetchErr or "Empty response body.")
+		if optional then
+			return nil, state.elapsed
+		end
+		error(msg)
+	end
 
-		for _, url in ipairs(urls) do
-			local okFetch, res = pcall(httpFetchWithRetry, url, 2, 0.25)
-			if okFetch and type(res) == "string" and #res > 0 then
-				raw = res
-				setCachedRaw(cacheKey, raw)
+	return raw, state.elapsed
+end
+
+local function prefetchPaths(entries)
+	local maxWorkers = math.max(1, ctx.MaxConcurrentFetches)
+	local index = 0
+	local total = #entries
+	local remaining = total
+	local doneEvent = Instance.new("BindableEvent")
+
+	local function worker()
+		while true do
+			index += 1
+			local i = index
+			if i > total then
 				break
 			end
-			fetchErr = res
+			local entry = entries[i]
+			local cleanPath = normalizeModulePath(type(entry) == "table" and entry.path or entry)
+			local optional = type(entry) == "table" and entry.optional == true
+			pcall(fetchRawModule, cleanPath, optional)
 		end
 
-		if not raw then
-			local msg = spyError("Fetch", cleanPath, fetchErr or "Empty response body.")
-			if optional then
-				ctx.Timings[cleanPath] = os.clock() - t0
-				return nil
-			end
-			error(msg)
+		remaining -= 1
+		if remaining <= 0 then
+			doneEvent:Fire()
 		end
+	end
+
+	local workers = math.min(maxWorkers, total)
+	if workers <= 0 then
+		return
+	end
+
+	remaining = workers
+	for _ = 1, workers do
+		task.spawn(worker)
+	end
+
+	doneEvent.Event:Wait()
+	doneEvent:Destroy()
+end
+
+local function compileChunk(cleanPath, raw)
+	local cacheKey = REPO_BASE .. "::" .. cleanPath
+	local cached = env[CHUNK_CACHE_KEY][cacheKey]
+	if type(cached) == "table" and cached.Code == raw and type(cached.Chunk) == "function" then
+		return cached.Chunk
 	end
 
 	local chunk, loadErr = loadstring(raw, "@Nutriex/" .. cleanPath)
 	if type(chunk) ~= "function" then
+		return nil, loadErr
+	end
+
+	env[CHUNK_CACHE_KEY][cacheKey] = {
+		Code = raw,
+		Chunk = chunk,
+	}
+	return chunk
+end
+
+local function fetchModule(entry, skipRun)
+	local relativePath = type(entry) == "table" and entry.path or entry
+	local optional = type(entry) == "table" and entry.optional == true
+	local cleanPath = normalizeModulePath(relativePath)
+
+	local t0 = os.clock()
+	local raw, fetchElapsed = fetchRawModule(cleanPath, optional)
+	if not raw then
+		ctx.Timings[cleanPath] = fetchElapsed
+		return nil
+	end
+
+	local chunk, loadErr = compileChunk(cleanPath, raw)
+	if type(chunk) ~= "function" then
 		local msg = spyError("Syntax", cleanPath, "Syntax error: " .. tostring(loadErr))
+		ctx.Timings[cleanPath] = os.clock() - t0
 		if optional then
-			ctx.Timings[cleanPath] = os.clock() - t0
 			return nil
 		end
 		error(msg)
@@ -254,11 +365,22 @@ local LOAD_ORDER = {
 	{ path = "Core/Themes.lua", optional = false },
 	{ path = "UI/Elements.lua", optional = false },
 	{ path = "UI/Tab.lua", optional = false },
- { path = "UI/Dialog.lua", optional =   false },
+	{ path = "UI/Dialog.lua", optional = false },
 	{ path = "UI/Components/init.lua", optional = false },
 	{ path = "UI/Window.lua", optional = false },
 	{ path = "Modules/SettingsTab.lua", optional = true },
 }
+
+local function buildPrefetchList()
+	local list = {}
+	for _, entry in ipairs(LOAD_ORDER) do
+		table.insert(list, entry)
+	end
+	for _, name in ipairs(COMPONENT_NAMES) do
+		table.insert(list, { path = "UI/Components/" .. name .. ".lua", optional = true })
+	end
+	return list
+end
 
 local function attachRemainingTabComponents(tab, window)
 	local compInit = ctx.ComponentsInit
@@ -266,10 +388,22 @@ local function attachRemainingTabComponents(tab, window)
 		pcall(compInit.AttachTab, tab, window)
 	end
 
-	-- Fallback para elementos ainda não extraídos (ex.: Slider / TextBox se existirem em Basic.lua)
 	local basicMod = ctx.Modules["UI/Components/Basic.lua"]
 	if type(basicMod) == "table" and type(basicMod.Attach) == "function" then
 		pcall(basicMod.Attach, tab, window)
+	end
+end
+
+local function logTopTimings(limit)
+	local rows = {}
+	for k, v in pairs(ctx.Timings) do
+		if k ~= "_total" and k ~= "_prefetch" then
+			table.insert(rows, { k = k, t = v })
+		end
+	end
+	table.sort(rows, function(a, b) return a.t > b.t end)
+	for i = 1, math.min(limit or 5, #rows) do
+		warn(string.format("[Nutriex Timing] %s: %.2fs", rows[i].k, rows[i].t))
 	end
 end
 
@@ -280,6 +414,10 @@ local function boot()
 	local bootStart = os.clock()
 
 	local okBoot, bootErr = pcall(function()
+		local pfStart = os.clock()
+		prefetchPaths(buildPrefetchList())
+		ctx.Timings._prefetch = os.clock() - pfStart
+
 		for _, entry in ipairs(LOAD_ORDER) do
 			local cleanPath = normalizeModulePath(type(entry) == "table" and entry.path or entry)
 			local mod = fetchModule(entry)
@@ -294,23 +432,26 @@ local function boot()
 			error(spyError("Init", "ctx.Library", "Library table was not initialized by modules."))
 		end
 
-		-- Garante que Tabs criadas após o boot recebam os componentes modulares
-		local prevOnTab = ctx.OnTabCreated
-		ctx.OnTabCreated = function(tab, window, context)
-			attachRemainingTabComponents(tab, window)
-			if type(prevOnTab) == "function" then
-				prevOnTab(tab, window, context)
-			end
-		end
+		if not ctx._hooksInstalled then
+			ctx._hooksInstalled = true
 
-		local prevOnWin = ctx.OnWindowCreated
-		ctx.OnWindowCreated = function(window, context)
-			local compInit = ctx.ComponentsInit
-			if type(compInit) == "table" and type(compInit.AttachWindow) == "function" then
-				pcall(compInit.AttachWindow, window)
+			local prevOnTab = ctx.OnTabCreated
+			ctx.OnTabCreated = function(tab, window, context)
+				attachRemainingTabComponents(tab, window)
+				if type(prevOnTab) == "function" then
+					prevOnTab(tab, window, context)
+				end
 			end
-			if type(prevOnWin) == "function" then
-				prevOnWin(window, context)
+
+			local prevOnWin = ctx.OnWindowCreated
+			ctx.OnWindowCreated = function(window, context)
+				local compInit = ctx.ComponentsInit
+				if type(compInit) == "table" and type(compInit.AttachWindow) == "function" then
+					pcall(compInit.AttachWindow, window)
+				end
+				if type(prevOnWin) == "function" then
+					prevOnWin(window, context)
+				end
 			end
 		end
 	end)
@@ -327,10 +468,16 @@ local function boot()
 		Reload = function(clearRaw)
 			if clearRaw then
 				env[RAW_CACHE_KEY] = {}
+				env[CHUNK_CACHE_KEY] = {}
 			end
 			env[CACHE_KEY] = nil
 			env[FORCE_RELOAD_KEY] = true
-			return loadstring(httpFetchWithRetry(REPO_BASE .. "/init.lua", 2, 0.25), "@Nutriex/init.lua")()
+			ctx.Errors = {}
+			ctx.Modules = {}
+			ctx.Timings = {}
+			ctx._hooksInstalled = nil
+			local raw = httpFetchWithRetry(REPO_BASE .. "/init.lua", 1, 0.15)
+			return loadstring(raw, "@Nutriex/init.lua")()
 		end,
 		Report = function()
 			return {
@@ -347,7 +494,12 @@ local function boot()
 		Context = ctx,
 	}
 
-	warn(string.format("Nutriex Hub | UI Library loaded in %.2fs.", ctx.Timings._total))
+	warn(string.format(
+		"Nutriex Hub | UI Library loaded in %.2fs (prefetch: %.2fs).",
+		ctx.Timings._total,
+		ctx.Timings._prefetch or 0
+	))
+	logTopTimings(5)
 	return ctx.Library
 end
 
