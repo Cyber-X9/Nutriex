@@ -32,6 +32,7 @@ Modular Roblox script hub engineered for stability, clean architecture, and a st
 1. `Loader/Main.lua` validates the execution environment and resolves required modules.
 2. `Nutriex Security` verifies integrity before exposing the interface.
 3. `Library/init.lua` boots the UI framework, registers components, and attaches active modules.
+4. `Nutriex/Scripts`Load the listed game script.
 
 ## Release Schedule
 
