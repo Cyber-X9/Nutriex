@@ -29,7 +29,7 @@ Official launch scheduled for **January 5, 2027, at 14:20 BRT** (following the t
 # 🔥 Launch Highlights (v1.0)
 
 **Brookhaven RP**
-After weeks of development and polish, **Nutriex Hub v1.0** is officially ready for launch! Built with a clean, mobile-friendly interface, WindUI notifications, and full anti-fling protection.
+After weeks of development and polish, **Nutriex Hub v1.0** is officially ready for launch! Built with a clean, mobile-friendly interface, and full anti-fling protection.
 
 ---
 
